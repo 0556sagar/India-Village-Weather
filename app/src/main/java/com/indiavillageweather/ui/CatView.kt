@@ -84,6 +84,7 @@ class CatView @JvmOverloads constructor(
     private var dilation = 0.5f
     private var windKmh = 8f
     private var ctxLines: List<String> = emptyList()
+    private var extraLines: List<String> = emptyList()
     private var greetCount = 0
 
     // ============================================================== words
@@ -439,6 +440,11 @@ class CatView @JvmOverloads constructor(
         ctxLines = l
     }
 
+    /** Extra things for the cat to bring up now and then (e.g. today's farm advice). */
+    fun setExtraLines(lines: List<String>) {
+        extraLines = lines
+    }
+
     /** Say hello (time-of-day first, later calls give a tip or live data). */
     fun greet() {
         greetCount++
@@ -471,7 +477,7 @@ class CatView @JvmOverloads constructor(
     private fun pickLine(): String {
         val r = Random.nextFloat()
         return when {
-            r < 0.45f && ctxLines.isNotEmpty() -> pick(ctxLines)
+            r < 0.55f && (ctxLines.isNotEmpty() || extraLines.isNotEmpty()) -> pick(ctxLines + extraLines)
             r < 0.8f -> pick(tips.getValue(mood))
             else -> pick(facts)
         }
