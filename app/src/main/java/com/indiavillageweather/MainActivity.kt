@@ -32,6 +32,7 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.*
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
@@ -82,6 +83,29 @@ class MainActivity : AppCompatActivity() {
     private var tempAnimator: ValueAnimator? = null
     private var firstBind = true
 
+    private lateinit var store: WeatherStore
+    private lateinit var scrollFavorites: View
+    private lateinit var layoutFavorites: LinearLayout
+    private lateinit var btnFavorite: TextView
+    private lateinit var btnShare: TextView
+    private lateinit var btnRefresh: TextView
+    private lateinit var btnLang: TextView
+    private lateinit var tvStatus: TextView
+    private lateinit var tvRainSoon: TextView
+    private lateinit var cardFarm: View
+    private lateinit var layoutFarmContainer: LinearLayout
+    private lateinit var tvFarmTitle: TextView
+    private lateinit var tvHourlyTitle: TextView
+    private lateinit var tvDailyTitle: TextView
+
+    private var hindi = false
+    private var currentPlace: Place? = null
+    private var lastUi: WeatherUi? = null
+    private var lastSavedAt = 0L
+    private var lastStatus = 0 // 0 fresh, 1 saved copy while refreshing, 2 offline
+    private var lastFetchMs = 0L
+    private var requestSeq = 0
+
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var locationManager: LocationManager
@@ -94,8 +118,13 @@ class MainActivity : AppCompatActivity() {
         setupEdgeToEdge()
 
         initViews()
+        store = WeatherStore(this)
+        hindi = store.hindi
+        applyLanguage()
+        renderFavorites()
         setupListeners()
         createNotificationChannel()
+        showCachedOnLaunch()
 
         mainHandler.postDelayed({
             checkAndRequestPermissions()
@@ -103,6 +132,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     // Android 15 forces edge-to-edge; draw the sky behind the bars and pad the content instead.
+    override fun onResume() {
+        super.onResume()
+        val p = currentPlace
+        if (p != null && lastFetchMs > 0 && System.currentTimeMillis() - lastFetchMs > 20 * 60 * 1000L) {
+            loadPlace(p)
+        }
+    }
+
     private fun setupEdgeToEdge() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = false
@@ -145,11 +182,34 @@ class MainActivity : AppCompatActivity() {
         gridDetails = findViewById(R.id.gridDetails)
         cardHourly = findViewById(R.id.cardHourly)
         cardDaily = findViewById(R.id.cardDaily)
+        scrollFavorites = findViewById(R.id.scrollFavorites)
+        layoutFavorites = findViewById(R.id.layoutFavorites)
+        btnFavorite = findViewById(R.id.btnFavorite)
+        btnShare = findViewById(R.id.btnShare)
+        btnRefresh = findViewById(R.id.btnRefresh)
+        btnLang = findViewById(R.id.btnLang)
+        tvStatus = findViewById(R.id.tvStatus)
+        tvRainSoon = findViewById(R.id.tvRainSoon)
+        cardFarm = findViewById(R.id.cardFarm)
+        layoutFarmContainer = findViewById(R.id.layoutFarmContainer)
+        tvFarmTitle = findViewById(R.id.tvFarmTitle)
+        tvHourlyTitle = findViewById(R.id.tvHourlyTitle)
+        tvDailyTitle = findViewById(R.id.tvDailyTitle)
     }
 
     private fun setupListeners() {
         btnSearch.setOnClickListener {
             performSearch()
+        }
+        btnFavorite.setOnClickListener { toggleFavorite() }
+        btnShare.setOnClickListener { shareWeather() }
+        btnRefresh.setOnClickListener { refresh() }
+        btnLang.setOnClickListener {
+            hindi = !hindi
+            store.hindi = hindi
+            applyLanguage()
+            renderFavorites()
+            lastUi?.let { bindWeather(it, lastSavedAt, lastStatus, silent = true) }
         }
 
         etSearch.setOnEditorActionListener { _, actionId, _ ->
@@ -262,20 +322,60 @@ class MainActivity : AppCompatActivity() {
                 Log.e("MainActivity", "Geocoder error", e)
             }
 
-            mainHandler.post {
-                tvLocationName.text = cityName
-                tvLocationHierarchy.text = hierarchy
-                tvPopulation.text = "👥 Population: N/A (GPS)"
-            }
-
-            fetchWeatherData(lat, lon, cityName)
+            val place = Place(cityName, hierarchy, lat, lon, 0L)
+            mainHandler.post { loadPlace(place) }
         }
+    }
+
+    /** Single entry point for showing a place: header, cache, network. Main thread. */
+    private fun loadPlace(place: Place) {
+        currentPlace = place
+        store.setLastPlace(place)
+        showPlace(place)
+        progressBar.visibility = View.VISIBLE
+        val id = ++requestSeq
+        executor.execute { fetchWeatherData(place, id) }
+    }
+
+    private fun showPlace(p: Place) {
+        tvLocationName.text = p.name
+        tvLocationHierarchy.text = p.hierarchy
+        showPopulation()
+        updateFavButton()
+    }
+
+    private fun showPopulation() {
+        val p = currentPlace
+        tvPopulation.text = if (p != null && p.population > 0) {
+            t("👥 Population: ", "👥 आबादी: ") + String.format(Locale.US, "%,d", p.population)
+        } else {
+            t("👥 Population: N/A", "👥 आबादी: उपलब्ध नहीं")
+        }
+    }
+
+    /** Instantly show the last village from the offline copy, then let the network refresh it. */
+    private fun showCachedOnLaunch() {
+        val p = store.lastPlace() ?: return
+        val c = store.loadForecast(p.lat, p.lon) ?: return
+        try {
+            currentPlace = p
+            showPlace(p)
+            bindWeather(parseWeather(c.json, c.aqi), c.savedAt, 1)
+            loadPlace(p) // refresh that village right away; GPS may replace it a moment later
+        } catch (e: Exception) {
+            Log.e("MainActivity", "Cache error", e)
+        }
+    }
+
+    private fun refresh() {
+        val p = currentPlace
+        if (p != null) loadPlace(p) else checkAndRequestPermissions()
     }
 
     private fun performSearch() {
         val query = etSearch.text.toString().trim()
         if (query.isEmpty()) {
-            Toast.makeText(this, "Please enter a village or city name", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, t("Please enter a village or city name", "गाँव या शहर का नाम लिखें"), Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -285,205 +385,442 @@ class MainActivity : AppCompatActivity() {
         executor.execute {
             try {
                 val encoded = java.net.URLEncoder.encode(query, "UTF-8")
-                val geoJson = JSONObject(
-                    httpGet("https://geocoding-api.open-meteo.com/v1/search?name=$encoded&count=1&language=en&format=json")
-                )
-                val results = geoJson.optJSONArray("results")
-                if (results == null || results.length() == 0) {
-                    mainHandler.post {
-                        progressBar.visibility = View.GONE
-                        Toast.makeText(this, "Location not found: $query", Toast.LENGTH_SHORT).show()
-                    }
-                    return@execute
-                }
-
-                val place = results.getJSONObject(0)
-                val lat = place.getDouble("latitude")
-                val lon = place.getDouble("longitude")
-                val name = place.optString("name", query)
-                val hierarchy = listOf(
-                    name,
-                    place.optString("admin2"),
-                    place.optString("admin1"),
-                    place.optString("country")
-                ).filter { it.isNotEmpty() }.distinct().joinToString(", ")
-                val population = place.optLong("population", 0L)
-
+                var results = geocode(encoded, true)
+                if (results.isEmpty()) results = geocode(encoded, false)
                 mainHandler.post {
-                    tvLocationName.text = name
-                    tvLocationHierarchy.text = hierarchy
-                    tvPopulation.text = if (population > 0)
-                        "👥 Population: ${String.format(Locale.getDefault(), "%,d", population)}"
-                    else
-                        "👥 Population: N/A"
+                    progressBar.visibility = View.GONE
+                    when {
+                        results.isEmpty() ->
+                            Toast.makeText(this, t("Location not found: ", "जगह नहीं मिली: ") + query, Toast.LENGTH_SHORT).show()
+                        results.size == 1 -> loadPlace(results[0])
+                        else -> showPlacePicker(results)
+                    }
                 }
-
-                fetchWeatherData(lat, lon, name)
             } catch (e: Exception) {
                 Log.e("MainActivity", "Search error", e)
                 mainHandler.post {
                     progressBar.visibility = View.GONE
-                    Toast.makeText(this, "Search failed. Check your internet.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, t("Search failed. Check your internet.", "खोज नहीं हो पाई। इंटरनेट जाँचें।"), Toast.LENGTH_SHORT).show()
                 }
             }
         }
     }
 
+    /** Up to 10 matches. India first; many villages share a name (there are dozens of "Rampur"). */
+    private fun geocode(encoded: String, indiaOnly: Boolean): List<Place> {
+        val lang = if (hindi) "hi" else "en"
+        val url = "https://geocoding-api.open-meteo.com/v1/search?name=$encoded&count=10&language=$lang&format=json" +
+                (if (indiaOnly) "&countryCode=IN" else "")
+        val arr = JSONObject(httpGet(url)).optJSONArray("results") ?: return emptyList()
+        val out = ArrayList<Place>()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val name = o.optString("name")
+            val hierarchy = listOf(
+                name, o.optString("admin3"), o.optString("admin2"),
+                o.optString("admin1"), o.optString("country")
+            ).filter { it.isNotEmpty() }.distinct().joinToString(", ")
+            out.add(Place(name, hierarchy, o.getDouble("latitude"), o.getDouble("longitude"), o.optLong("population", 0L)))
+        }
+        return out
+    }
+
+    private fun showPlacePicker(list: List<Place>) {
+        val items = list.map { p ->
+            p.hierarchy + (if (p.population > 0) "  (" + String.format(Locale.US, "%,d", p.population) + ")" else "")
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle(t("Which one?", "कौन सा?"))
+            .setItems(items) { _, i -> loadPlace(list[i]) }
+            .show()
+    }
+
+    // ------------------------------------------------- saved villages
+
+    private fun updateFavButton() {
+        val p = currentPlace
+        val saved = p != null && store.favorites().any { it.sameAs(p) }
+        btnFavorite.text = if (saved) t("★ Saved", "★ सेव्ड") else t("☆ Save", "☆ सेव")
+    }
+
+    private fun toggleFavorite() {
+        val p = currentPlace
+        if (p == null) {
+            Toast.makeText(this, t("Load a village first", "पहले कोई गाँव चुनें"), Toast.LENGTH_SHORT).show()
+            return
+        }
+        val list = store.favorites()
+        val existing = list.firstOrNull { it.sameAs(p) }
+        if (existing != null) {
+            list.remove(existing)
+        } else {
+            if (list.size >= 12) list.removeAt(0)
+            list.add(p)
+        }
+        store.saveFavorites(list)
+        renderFavorites()
+        updateFavButton()
+    }
+
+    private fun renderFavorites() {
+        layoutFavorites.removeAllViews()
+        val list = store.favorites()
+        scrollFavorites.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
+        list.forEach { p ->
+            layoutFavorites.addView(TextView(this).apply {
+                text = "📍 ${p.name}"
+                setTextColor(Color.WHITE)
+                textSize = 14f
+                setPadding(dp(14), dp(8), dp(14), dp(8))
+                background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_chip)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = dp(8) }
+                setOnClickListener { loadPlace(p) }
+                setOnLongClickListener {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setMessage(t("Remove ${p.name} from saved villages?", "${p.name} को सेव्ड गाँवों से हटाएँ?"))
+                        .setPositiveButton(t("Remove", "हटाएँ")) { _, _ ->
+                            val l = store.favorites()
+                            l.removeAll { it.sameAs(p) }
+                            store.saveFavorites(l)
+                            renderFavorites()
+                            updateFavButton()
+                        }
+                        .setNegativeButton(t("Cancel", "रद्द करें"), null)
+                        .show()
+                    true
+                }
+            })
+        }
+    }
+
+    // ------------------------------------------------- share
+
+    private fun shareWeather() {
+        val u = lastUi
+        val p = currentPlace
+        if (u == null || p == null) {
+            Toast.makeText(this, t("Load the weather first", "पहले मौसम लोड करें"), Toast.LENGTH_SHORT).show()
+            return
+        }
+        val (desc, emoji) = describeWeather(u.code)
+        val sb = StringBuilder()
+        sb.append("$emoji ${p.name}: ${Math.round(u.temp)}°C, $desc\n")
+        sb.append("${t("High", "अधिकतम")} ${Math.round(u.max)}° / ${t("Low", "न्यूनतम")} ${Math.round(u.min)}°\n")
+        sb.append("🌧️ ${u.rainToday}%   💧 ${u.humidity}%   💨 ${Math.round(u.wind)} km/h\n")
+        u.aqi?.let { sb.append("🌫️ AQI $it (${aqiLabel(it)})\n") }
+        FarmAdvisor.advise(u.farm, hindi).firstOrNull { it.level >= 1 }?.let {
+            sb.append("🌾 ${it.title}: ${it.body}\n")
+        }
+        sb.append("— Bharat Village Weather")
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, sb.toString())
+        }
+        startActivity(Intent.createChooser(send, t("Share weather", "मौसम शेयर करें")))
+    }
+
+    // ------------------------------------------------- language
+
+    private fun t(en: String, hi: String): String = if (hindi) hi else en
+
+    private fun applyLanguage() {
+        etSearch.hint = t("Search Village/City (e.g. Rampur)...", "गाँव/शहर खोजें (जैसे रामपुर)...")
+        btnSearch.text = t("Search", "खोजें")
+        btnShare.text = t("↗ Share", "↗ शेयर")
+        btnRefresh.text = t("⟳ Refresh", "⟳ रिफ्रेश")
+        btnLang.text = if (hindi) "English" else "हिन्दी"
+        tvHourlyTitle.text = t("Next 24 hours", "अगले 24 घंटे")
+        tvDailyTitle.text = t("Next 7 days", "अगले 7 दिन")
+        tvFarmTitle.text = t("🌾 Farm advice", "🌾 किसान सलाह")
+        showPopulation()
+        updateFavButton()
+    }
+
     // Runs on the background executor thread (blocking network calls).
-    private fun fetchWeatherData(lat: Double, lon: Double, cityName: String) {
+    private fun fetchWeatherData(place: Place, id: Int) {
         try {
             val forecastUrl = "https://api.open-meteo.com/v1/forecast" +
-                    "?latitude=${String.format(Locale.US, "%.4f", lat)}" +
-                    "&longitude=${String.format(Locale.US, "%.4f", lon)}" +
-                    "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m" +
-                    "&hourly=temperature_2m,weather_code,precipitation_probability" +
-                    "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max" +
+                    "?latitude=${String.format(Locale.US, "%.4f", place.lat)}" +
+                    "&longitude=${String.format(Locale.US, "%.4f", place.lon)}" +
+                    "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m,wind_direction_10m" +
+                    "&hourly=temperature_2m,weather_code,precipitation_probability,wind_speed_10m,soil_moisture_0_to_1cm" +
+                    "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,et0_fao_evapotranspiration" +
                     "&timezone=auto&forecast_days=7"
-            val root = JSONObject(httpGet(forecastUrl))
-
-            val current = root.getJSONObject("current")
-            val hourly = root.getJSONObject("hourly")
-            val daily = root.getJSONObject("daily")
-
-            val nowTime = current.getString("time") // e.g. 2026-11-26T09:15
-            val sunrise = daily.getJSONArray("sunrise").getString(0).substringAfter("T")
-            val sunset = daily.getJSONArray("sunset").getString(0).substringAfter("T")
+            val forecastJson = httpGet(forecastUrl)
 
             // Air quality is optional: don't fail the whole screen if it errors
             var aqi: Int? = null
             try {
                 val aqUrl = "https://air-quality-api.open-meteo.com/v1/air-quality" +
-                        "?latitude=${String.format(Locale.US, "%.4f", lat)}" +
-                        "&longitude=${String.format(Locale.US, "%.4f", lon)}&current=us_aqi"
+                        "?latitude=${String.format(Locale.US, "%.4f", place.lat)}" +
+                        "&longitude=${String.format(Locale.US, "%.4f", place.lon)}&current=us_aqi"
                 val aq = JSONObject(httpGet(aqUrl)).getJSONObject("current")
                 if (!aq.isNull("us_aqi")) aqi = aq.getInt("us_aqi")
             } catch (e: Exception) {
                 Log.e("MainActivity", "AQI error", e)
             }
 
-            // Next 24 hours starting from the current hour
-            val hTimes = hourly.getJSONArray("time")
-            val hTemps = hourly.getJSONArray("temperature_2m")
-            val hCodes = hourly.getJSONArray("weather_code")
-            val hRain = hourly.getJSONArray("precipitation_probability")
-            val currentHour = nowTime.substring(0, 13) + ":00"
-            var startIdx = 0
-            for (i in 0 until hTimes.length()) {
-                if (hTimes.getString(i) >= currentHour) {
-                    startIdx = i
-                    break
-                }
-            }
-            val endIdx = minOf(startIdx + 24, hTimes.length())
-            val hours = ArrayList<HourUi>()
-            for (i in startIdx until endIdx) {
-                hours.add(
-                    HourUi(
-                        hTimes.getString(i).substringAfter("T"),
-                        hCodes.getInt(i),
-                        Math.round(hTemps.getDouble(i)).toInt(),
-                        hRain.optInt(i, 0)
-                    )
-                )
-            }
+            val ui = parseWeather(forecastJson, aqi)
+            store.saveForecast(place, forecastJson, aqi)
 
-            val dTimes = daily.getJSONArray("time")
-            val dCodes = daily.getJSONArray("weather_code")
-            val dMax = daily.getJSONArray("temperature_2m_max")
-            val dMin = daily.getJSONArray("temperature_2m_min")
-            val dRain = daily.getJSONArray("precipitation_probability_max")
-            val parser = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US)
-            val dayFmt = java.text.SimpleDateFormat("EEE", Locale.getDefault())
-            val days = ArrayList<DayUi>()
-            for (i in 0 until dTimes.length()) {
-                val label = when (i) {
-                    0 -> "Today"
-                    1 -> "Tomorrow"
-                    else -> try {
-                        dayFmt.format(parser.parse(dTimes.getString(i))!!)
-                    } catch (e: Exception) {
-                        dTimes.getString(i)
-                    }
-                }
-                days.add(DayUi(label, dCodes.getInt(i), dMin.getDouble(i), dMax.getDouble(i), dRain.optInt(i, 0)))
-            }
-
-            val nowMin = minutesOf(nowTime.substringAfter("T"))
-            val twilight = Math.abs(nowMin - minutesOf(sunrise)) <= 50 || Math.abs(nowMin - minutesOf(sunset)) <= 50
-
-            val ui = WeatherUi(
-                temp = current.getDouble("temperature_2m"),
-                feels = current.getDouble("apparent_temperature"),
-                humidity = current.getInt("relative_humidity_2m"),
-                wind = current.getDouble("wind_speed_10m"),
-                code = current.getInt("weather_code"),
-                isDay = current.optInt("is_day", 1) == 1,
-                twilight = twilight,
-                max = dMax.getDouble(0),
-                min = dMin.getDouble(0),
-                rainToday = dRain.optInt(0, 0),
-                uv = daily.getJSONArray("uv_index_max").optDouble(0, 0.0),
-                sunrise = sunrise,
-                sunset = sunset,
-                aqi = aqi,
-                hours = hours,
-                days = days
-            )
-
-            mainHandler.post { bindWeather(ui) }
-
-            // Simple weather alerts
-            when {
-                ui.rainToday >= 70 -> showAlertNotification(
-                    "Rain likely in $cityName",
-                    "Chance of rain today: ${ui.rainToday}%. Carry an umbrella."
-                )
-                ui.max >= 42 -> showAlertNotification(
-                    "Heat alert for $cityName",
-                    "High of ${Math.round(ui.max)}°C expected today. Stay hydrated."
-                )
+            mainHandler.post {
+                if (id != requestSeq) return@post // a newer request replaced this one
+                lastFetchMs = System.currentTimeMillis()
+                bindWeather(ui, lastFetchMs, 0)
+                notifyAlerts(place, ui)
             }
         } catch (e: Exception) {
             Log.e("MainActivity", "Weather error", e)
+            val cached = store.loadForecast(place.lat, place.lon)
             mainHandler.post {
+                if (id != requestSeq) return@post
                 progressBar.visibility = View.GONE
-                Toast.makeText(this, "Could not load weather. Check your internet.", Toast.LENGTH_LONG).show()
+                if (cached != null) {
+                    try {
+                        bindWeather(parseWeather(cached.json, cached.aqi), cached.savedAt, 2)
+                    } catch (x: Exception) {
+                        Log.e("MainActivity", "Cache parse error", x)
+                    }
+                } else {
+                    Toast.makeText(
+                        this,
+                        t("Could not load weather. Check your internet.", "मौसम लोड नहीं हुआ। इंटरनेट जाँचें।"),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
             }
+        }
+    }
+
+    private fun parseWeather(json: String, aqi: Int?): WeatherUi {
+        val root = JSONObject(json)
+        val current = root.getJSONObject("current")
+        val hourly = root.getJSONObject("hourly")
+        val daily = root.getJSONObject("daily")
+
+        val nowTime = current.getString("time") // e.g. 2026-11-26T09:15
+        val sunrise = daily.getJSONArray("sunrise").getString(0).substringAfter("T")
+        val sunset = daily.getJSONArray("sunset").getString(0).substringAfter("T")
+
+        // Next 24 hours starting from the current hour
+        val hTimes = hourly.getJSONArray("time")
+        val hTemps = hourly.getJSONArray("temperature_2m")
+        val hCodes = hourly.getJSONArray("weather_code")
+        val hRain = hourly.getJSONArray("precipitation_probability")
+        val hWind = hourly.optJSONArray("wind_speed_10m")
+        val hSoil = hourly.optJSONArray("soil_moisture_0_to_1cm")
+        val currentHour = nowTime.substring(0, 13) + ":00"
+        var startIdx = 0
+        for (i in 0 until hTimes.length()) {
+            if (hTimes.getString(i) >= currentHour) {
+                startIdx = i
+                break
+            }
+        }
+        val endIdx = minOf(startIdx + 24, hTimes.length())
+        val hours = ArrayList<HourUi>()
+        val hh = ArrayList<Int>()
+        val hw = ArrayList<Double>()
+        val hp = ArrayList<Int>()
+        for (i in startIdx until endIdx) {
+            hours.add(
+                HourUi(
+                    hTimes.getString(i).substringAfter("T"),
+                    hCodes.getInt(i),
+                    Math.round(hTemps.getDouble(i)).toInt(),
+                    hRain.optInt(i, 0)
+                )
+            )
+            hh.add(hTimes.getString(i).substring(11, 13).toInt())
+            hw.add(hWind?.optDouble(i, 10.0) ?: 10.0)
+            hp.add(hRain.optInt(i, 0))
+        }
+        val soil = hSoil?.optDouble(startIdx, Double.NaN) ?: Double.NaN
+
+        val dTimes = daily.getJSONArray("time")
+        val n = dTimes.length()
+        val dCodes = daily.getJSONArray("weather_code")
+        val dMax = daily.getJSONArray("temperature_2m_max")
+        val dMin = daily.getJSONArray("temperature_2m_min")
+        val dRain = daily.getJSONArray("precipitation_probability_max")
+        val dMm = daily.optJSONArray("precipitation_sum")
+        val dWindMax = daily.optJSONArray("wind_speed_10m_max")
+        val dEt0 = daily.optJSONArray("et0_fao_evapotranspiration")
+
+        val days = ArrayList<DayUi>()
+        for (i in 0 until n) {
+            days.add(DayUi(i, dTimes.getString(i), dCodes.getInt(i), dMin.getDouble(i), dMax.getDouble(i), dRain.optInt(i, 0)))
+        }
+
+        val farm = FarmInput(
+            dayMax = DoubleArray(n) { dMax.getDouble(it) },
+            dayMin = DoubleArray(n) { dMin.getDouble(it) },
+            dayRainProb = IntArray(n) { dRain.optInt(it, 0) },
+            dayRainMm = DoubleArray(n) { dMm?.optDouble(it, 0.0) ?: 0.0 },
+            dayWindMax = DoubleArray(n) { dWindMax?.optDouble(it, 0.0) ?: 0.0 },
+            dayEt0 = DoubleArray(n) { dEt0?.optDouble(it, Double.NaN) ?: Double.NaN },
+            dayCode = IntArray(n) { dCodes.getInt(it) },
+            hourHour = hh.toIntArray(),
+            hourWind = hw.toDoubleArray(),
+            hourRainProb = hp.toIntArray(),
+            soilMoisture = soil
+        )
+
+        val nowMin = minutesOf(nowTime.substringAfter("T"))
+        val twilight = Math.abs(nowMin - minutesOf(sunrise)) <= 50 || Math.abs(nowMin - minutesOf(sunset)) <= 50
+
+        return WeatherUi(
+            temp = current.getDouble("temperature_2m"),
+            feels = current.getDouble("apparent_temperature"),
+            humidity = current.getInt("relative_humidity_2m"),
+            wind = current.getDouble("wind_speed_10m"),
+            windDir = current.optInt("wind_direction_10m", -1),
+            code = current.getInt("weather_code"),
+            isDay = current.optInt("is_day", 1) == 1,
+            twilight = twilight,
+            max = dMax.getDouble(0),
+            min = dMin.getDouble(0),
+            rainToday = dRain.optInt(0, 0),
+            uv = daily.getJSONArray("uv_index_max").optDouble(0, 0.0),
+            sunrise = sunrise,
+            sunset = sunset,
+            aqi = aqi,
+            nowDate = nowTime.substring(0, 10),
+            hours = hours,
+            days = days,
+            farm = farm
+        )
+    }
+
+    /** At most one notification per kind, per village, per day. */
+    private fun notifyAlerts(place: Place, u: WeatherUi) {
+        fun fire(kind: String, title: String, msg: String) {
+            val key = kind + "_" + place.name
+            if (store.alertShown(key, u.nowDate)) return
+            store.markAlert(key, u.nowDate)
+            showAlertNotification(2000 + (kind.hashCode() and 0xFF), title, msg)
+        }
+
+        val rainSoon = (1 until minOf(u.hours.size, 7)).firstOrNull { u.hours[it].rain >= 70 }
+        if (rainSoon != null) {
+            fire(
+                "rain",
+                t("Rain soon in ${place.name}", "${place.name} में जल्द बारिश"),
+                t("Rain is likely in about $rainSoon hour(s). Cover crops and bring things inside.",
+                    "करीब $rainSoon घंटे में बारिश के आसार हैं। फसल ढकें और सामान अंदर रखें।")
+            )
+        } else if (u.rainToday >= 70) {
+            fire(
+                "rain",
+                t("Rain likely in ${place.name}", "${place.name} में बारिश के आसार"),
+                t("Chance of rain today: ${u.rainToday}%. Carry an umbrella.", "आज बारिश की संभावना ${u.rainToday}% है। छाता साथ रखें।")
+            )
+        }
+        if (u.max >= 42) {
+            fire(
+                "heat",
+                t("Heat alert for ${place.name}", "${place.name} में लू का अलर्ट"),
+                t("High of ${Math.round(u.max)}°C expected today. Stay hydrated and avoid noon sun.",
+                    "आज अधिकतम ${Math.round(u.max)}°C रहेगा। पानी पीते रहें और दोपहर की धूप से बचें।")
+            )
+        }
+        if (u.farm.dayMin.isNotEmpty() && u.farm.dayMin[0] <= 4.0) {
+            fire(
+                "frost",
+                t("Frost risk in ${place.name}", "${place.name} में पाले का ख़तरा"),
+                t("Tonight's low is ${Math.round(u.farm.dayMin[0])}°C. Cover young plants.",
+                    "आज रात न्यूनतम ${Math.round(u.farm.dayMin[0])}°C रहेगा। छोटे पौधे ढकें।")
+            )
+        }
+        if (u.code >= 95 || u.hours.take(12).any { it.code >= 95 }) {
+            fire(
+                "storm",
+                t("Thunderstorm warning", "आँधी-तूफ़ान की चेतावनी"),
+                t("Storms expected near ${place.name}. Stay indoors and keep animals safe.",
+                    "${place.name} के पास तूफ़ान के आसार हैं। घर के अंदर रहें और पशुओं को सुरक्षित रखें।")
+            )
+        }
+        val a = u.aqi
+        if (a != null && a >= 200) {
+            fire(
+                "aqi",
+                t("Poor air quality", "ख़राब हवा"),
+                t("AQI is $a. Avoid outdoor work and wear a mask.", "AQI $a है। बाहर का काम टालें और मास्क पहनें।")
+            )
+        }
+        if (u.uv >= 11) {
+            fire(
+                "uv",
+                t("Extreme UV today", "आज UV बहुत तेज़"),
+                t("Cover up and avoid the sun from 11 AM to 3 PM.", "ढककर निकलें और सुबह 11 से दोपहर 3 बजे तक धूप से बचें।")
+            )
         }
     }
 
     // ------------------------------------------------------------------ UI
 
-    private fun bindWeather(u: WeatherUi) {
-        val (desc, emoji) = describeWeather(u.code)
+    /**
+     * status: 0 = fresh from the network, 1 = saved copy shown while refreshing, 2 = offline.
+     * silent: re-render only (language switch): no sky/cat changes.
+     */
+    private fun bindWeather(u: WeatherUi, savedAt: Long, status: Int, silent: Boolean = false) {
+        lastUi = u
+        lastSavedAt = savedAt
+        lastStatus = status
 
-        // sky + cat react to the same data
-        weatherBackgroundView.setWeather(u.code, u.isDay, u.twilight, u.wind.toFloat())
-        catView.setWeather(u.code, u.isDay, u.temp)
-        catView.setContext(u.temp, u.feels, u.humidity, u.wind, u.rainToday, u.uv, u.aqi)
-        val aqiNow = u.aqi
-        if (aqiNow != null && aqiNow >= 151) {
-            catView.say("Hawa kharab hai, mask lagao \uD83D\uDE37", 4200L)
-        } else {
-            catView.greet()
+        val (desc, emoji) = describeWeather(u.code)
+        val advice = FarmAdvisor.advise(u.farm, hindi)
+
+        if (!silent) {
+            weatherBackgroundView.setWeather(u.code, u.isDay, u.twilight, u.wind.toFloat())
+            catView.setWeather(u.code, u.isDay, u.temp)
+            catView.setContext(u.temp, u.feels, u.humidity, u.wind, u.rainToday, u.uv, u.aqi)
+            catView.setExtraLines(advice.map { it.cat })
+            val aqiNow = u.aqi
+            when {
+                status == 2 -> catView.say("Internet nahi mil raha, purana mausam dikha rahi hoon \uD83D\uDCF6", 4200L)
+                status == 1 -> Unit
+                aqiNow != null && aqiNow >= 151 -> catView.say("Hawa kharab hai, mask lagao \uD83D\uDE37", 4200L)
+                else -> catView.greet()
+            }
         }
+
+        // status line + rain-soon banner
+        tvStatus.text = when (status) {
+            0 -> t("Updated just now", "अभी अपडेट हुआ")
+            1 -> t("Showing saved data from ${ago(savedAt)}, refreshing…", "${ago(savedAt)} का सेव डेटा, रिफ्रेश हो रहा है…")
+            else -> t("Offline. Showing saved data from ${ago(savedAt)}", "ऑफ़लाइन। ${ago(savedAt)} का सेव डेटा दिख रहा है")
+        }
+        tvStatus.setTextColor(if (status == 2) 0xFFFFC107.toInt() else 0xB3FFFFFF.toInt())
+        val soon = rainSoonText(u)
+        tvRainSoon.text = soon ?: ""
+        tvRainSoon.visibility = if (soon != null) View.VISIBLE else View.GONE
 
         animateTemp(Math.round(u.temp).toInt())
         tvCondition.text = "$emoji  $desc"
-        tvTempRange.text = "High ${Math.round(u.max)}°   Low ${Math.round(u.min)}°"
+        tvTempRange.text = t("High ", "अधिकतम ") + "${Math.round(u.max)}°   " + t("Low ", "न्यूनतम ") + "${Math.round(u.min)}°"
 
-        setTile(tvFeelsLike, "🌡️  Feels like", "${Math.round(u.feels)}°C")
-        setTile(tvHumidity, "💧  Humidity", "${u.humidity}%")
-        setTile(tvWind, "💨  Wind", "${Math.round(u.wind)} km/h")
-        setTile(tvRainChance, "🌧️  Rain chance", "${u.rainToday}%")
-        setTile(tvUvIndex, "☀️  UV index", String.format(Locale.US, "%.1f", u.uv), uvLabel(u.uv), uvColor(u.uv))
-        if (aqiNow != null) {
-            setTile(tvAirQuality, "🌫️  Air quality", "$aqiNow", aqiLabel(aqiNow), aqiColor(aqiNow))
+        setTile(tvFeelsLike, t("🌡️  Feels like", "🌡️  महसूस"), "${Math.round(u.feels)}°C")
+        setTile(tvHumidity, t("💧  Humidity", "💧  नमी"), "${u.humidity}%")
+        setTile(tvWind, t("💨  Wind", "💨  हवा"), "${Math.round(u.wind)} km/h", compass(u.windDir))
+        setTile(tvRainChance, t("🌧️  Rain chance", "🌧️  बारिश की संभावना"), "${u.rainToday}%", rainWord(u.rainToday))
+        setTile(tvUvIndex, t("☀️  UV index", "☀️  UV इंडेक्स"), String.format(Locale.US, "%.1f", u.uv), uvLabel(u.uv), uvColor(u.uv))
+        val aqiVal = u.aqi
+        if (aqiVal != null) {
+            setTile(tvAirQuality, t("🌫️  Air quality", "🌫️  हवा की गुणवत्ता"), "$aqiVal", aqiLabel(aqiVal), aqiColor(aqiVal))
         } else {
-            setTile(tvAirQuality, "🌫️  Air quality", "N/A", "No data")
+            setTile(tvAirQuality, t("🌫️  Air quality", "🌫️  हवा की गुणवत्ता"), "N/A", t("No data", "डेटा नहीं"))
         }
-        setTile(tvSunrise, "🌅  Sunrise", to12(u.sunrise, true))
-        setTile(tvSunset, "🌇  Sunset", to12(u.sunset, true))
+        setTile(tvSunrise, t("🌅  Sunrise", "🌅  सूर्योदय"), to12(u.sunrise, true))
+        setTile(tvSunset, t("🌇  Sunset", "🌇  सूर्यास्त"), to12(u.sunset, true))
+
+        // farm advice
+        layoutFarmContainer.removeAllViews()
+        advice.forEach { layoutFarmContainer.addView(buildAdviceRow(it)) }
+        cardFarm.visibility = if (advice.isEmpty()) View.GONE else View.VISIBLE
 
         // hourly chips
         layoutHourlyContainer.removeAllViews()
@@ -495,16 +832,108 @@ class MainActivity : AppCompatActivity() {
         val weekMax = u.days.maxOf { it.max }
         u.days.forEach { layoutDailyContainer.addView(buildDayRow(it, weekMin, weekMax)) }
 
-        progressBar.visibility = View.GONE
+        progressBar.visibility = if (status == 1) View.VISIBLE else View.GONE
         if (firstBind) {
             firstBind = false
             playEntrance()
+        }
+        updateFavButton()
+    }
+
+    private fun rainSoonText(u: WeatherUi): String? {
+        val raining = u.code in 51..67 || u.code in 80..82 || u.code >= 95
+        if (raining) return t("🌧️ It is raining or storming now. Take care.", "🌧️ अभी बारिश या तूफ़ान है। सावधान रहें।")
+        val limit = minOf(u.hours.size, 13)
+        for (i in 1 until limit) {
+            if (u.hours[i].rain >= 60) {
+                val at = to12(u.hours[i].time, false)
+                return t(
+                    "🌧️ Rain likely in about $i hour${if (i > 1) "s" else ""} ($at, ${u.hours[i].rain}%).",
+                    "🌧️ करीब $i घंटे में बारिश के आसार ($at, ${u.hours[i].rain}%)।"
+                )
+            }
+        }
+        return null
+    }
+
+    private fun buildAdviceRow(a: Advice): View {
+        val accent = when (a.level) {
+            2 -> 0xFFFF7A7A
+            1 -> 0xFFFFE066
+            else -> 0xFF7BE495
+        }.toInt()
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(12) }
+        }
+        row.addView(View(this).apply {
+            setBackgroundColor(accent)
+            layoutParams = LinearLayout.LayoutParams(dp(4), LinearLayout.LayoutParams.MATCH_PARENT)
+        })
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        col.addView(TextView(this).apply {
+            text = "${a.emoji}  ${a.title}"
+            setTextColor(Color.WHITE)
+            textSize = 15f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        })
+        col.addView(TextView(this).apply {
+            text = a.body
+            setTextColor(0xE6FFFFFF.toInt())
+            textSize = 13.5f
+            setPadding(0, dp(2), 0, 0)
+        })
+        row.addView(col)
+        return row
+    }
+
+    private fun compass(deg: Int): String? {
+        if (deg < 0) return null
+        val en = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+        val hiNames = arrayOf("उत्तर", "उ-पूर्व", "पूर्व", "द-पूर्व", "दक्षिण", "द-पश्चिम", "पश्चिम", "उ-पश्चिम")
+        val i = ((deg + 22.5) / 45.0).toInt() % 8
+        return if (hindi) hiNames[i] else en[i]
+    }
+
+    private fun rainWord(p: Int): String = when {
+        p >= 70 -> t("Likely", "आसार ज़्यादा")
+        p >= 40 -> t("Possible", "संभव")
+        p >= 15 -> t("Slight", "हल्की")
+        else -> t("Unlikely", "कम")
+    }
+
+    private fun ago(ms: Long): String {
+        if (ms <= 0L) return ""
+        val m = ((System.currentTimeMillis() - ms) / 60000L).coerceAtLeast(0L)
+        return when {
+            m < 1L -> t("just now", "अभी")
+            m < 60L -> t("$m min ago", "$m मिनट पहले")
+            m < 1440L -> t("${m / 60} h ago", "${m / 60} घंटे पहले")
+            else -> t("${m / 1440} days ago", "${m / 1440} दिन पहले")
+        }
+    }
+
+    private fun dayLabel(d: DayUi): String = when (d.index) {
+        0 -> t("Today", "आज")
+        1 -> t("Tomorrow", "कल")
+        else -> try {
+            val parsed = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(d.date)!!
+            java.text.SimpleDateFormat("EEE", if (hindi) Locale("hi") else Locale.getDefault()).format(parsed)
+        } catch (e: Exception) {
+            d.date
         }
     }
 
     /** One orchestrated reveal on first load: panels rise in sequence. */
     private fun playEntrance() {
-        val order = listOf<View>(tvTemp, tvCondition, tvTempRange, gridDetails, cardHourly, cardDaily, tvPopulation)
+        val order = listOf<View>(tvTemp, tvCondition, tvTempRange, gridDetails, cardFarm, cardHourly, cardDaily, tvPopulation)
         val rise = 36 * resources.displayMetrics.density
         order.forEachIndexed { i, v ->
             v.alpha = 0f
@@ -602,7 +1031,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(9), 0, dp(9))
         }
         row.addView(TextView(this).apply {
-            text = d.label
+            text = dayLabel(d)
             setTextColor(Color.WHITE)
             textSize = 15f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -690,7 +1119,30 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun describeWeather(code: Int): Pair<String, String> = when (code) {
+    private fun describeWeather(code: Int): Pair<String, String> {
+        val (en, emoji) = describeEn(code)
+        return if (hindi) hiDesc(code) to emoji else en to emoji
+    }
+
+    private fun hiDesc(code: Int): String = when (code) {
+        0 -> "साफ़ आसमान"
+        1 -> "अधिकतर साफ़"
+        2 -> "आंशिक बादल"
+        3 -> "घने बादल"
+        45, 48 -> "कोहरा"
+        51, 53, 55 -> "बूंदाबांदी"
+        56, 57 -> "ठंडी बूंदाबांदी"
+        61, 63, 65 -> "बारिश"
+        66, 67 -> "ठंडी बारिश"
+        71, 73, 75, 77 -> "बर्फबारी"
+        80, 81, 82 -> "बौछारें"
+        85, 86 -> "बर्फ की बौछारें"
+        95 -> "आँधी-तूफ़ान"
+        96, 99 -> "ओलावृष्टि के साथ तूफ़ान"
+        else -> "अज्ञात"
+    }
+
+    private fun describeEn(code: Int): Pair<String, String> = when (code) {
         0 -> "Clear sky" to "☀️"
         1 -> "Mainly clear" to "🌤️"
         2 -> "Partly cloudy" to "⛅"
@@ -708,7 +1160,19 @@ class MainActivity : AppCompatActivity() {
         else -> "Unknown" to "🌡️"
     }
 
-    private fun aqiLabel(aqi: Int): String = when {
+    private fun aqiLabel(aqi: Int): String {
+        if (!hindi) return aqiLabelEn(aqi)
+        return when {
+            aqi <= 50 -> "अच्छी"
+            aqi <= 100 -> "सामान्य"
+            aqi <= 150 -> "संवेदनशील के लिए हानिकारक"
+            aqi <= 200 -> "हानिकारक"
+            aqi <= 300 -> "बहुत हानिकारक"
+            else -> "ख़तरनाक"
+        }
+    }
+
+    private fun aqiLabelEn(aqi: Int): String = when {
         aqi <= 50 -> "Good"
         aqi <= 100 -> "Moderate"
         aqi <= 150 -> "Unhealthy for sensitive"
@@ -717,7 +1181,18 @@ class MainActivity : AppCompatActivity() {
         else -> "Hazardous"
     }
 
-    private fun uvLabel(uv: Double): String = when {
+    private fun uvLabel(uv: Double): String {
+        if (!hindi) return uvLabelEn(uv)
+        return when {
+            uv < 3 -> "कम"
+            uv < 6 -> "सामान्य"
+            uv < 8 -> "ज़्यादा"
+            uv < 11 -> "बहुत ज़्यादा"
+            else -> "अत्यधिक"
+        }
+    }
+
+    private fun uvLabelEn(uv: Double): String = when {
         uv < 3 -> "Low"
         uv < 6 -> "Moderate"
         uv < 8 -> "High"
@@ -726,7 +1201,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     @SuppressLint("MissingPermission")
-    private fun showAlertNotification(title: String, message: String) {
+    private fun showAlertNotification(id: Int, title: String, message: String) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
@@ -747,7 +1222,7 @@ class MainActivity : AppCompatActivity() {
             .setAutoCancel(true)
             .build()
 
-        androidx.core.app.NotificationManagerCompat.from(this).notify(1001, notification)
+        androidx.core.app.NotificationManagerCompat.from(this).notify(id, notification)
     }
 
     private fun createNotificationChannel() {
@@ -773,13 +1248,21 @@ class MainActivity : AppCompatActivity() {
 
 private data class HourUi(val time: String, val code: Int, val temp: Int, val rain: Int)
 
-private data class DayUi(val label: String, val code: Int, val min: Double, val max: Double, val rain: Int)
+private data class DayUi(
+    val index: Int,
+    val date: String,
+    val code: Int,
+    val min: Double,
+    val max: Double,
+    val rain: Int
+)
 
 private data class WeatherUi(
     val temp: Double,
     val feels: Double,
     val humidity: Int,
     val wind: Double,
+    val windDir: Int,
     val code: Int,
     val isDay: Boolean,
     val twilight: Boolean,
@@ -790,6 +1273,8 @@ private data class WeatherUi(
     val sunrise: String,
     val sunset: String,
     val aqi: Int?,
+    val nowDate: String,
     val hours: List<HourUi>,
-    val days: List<DayUi>
+    val days: List<DayUi>,
+    val farm: FarmInput
 )
