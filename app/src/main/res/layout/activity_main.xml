@@ -77,12 +77,152 @@
                     android:textStyle="bold" />
             </LinearLayout>
 
+
+            <!-- Saved villages (hidden until you save one) -->
+            <HorizontalScrollView
+                android:id="@+id/scrollFavorites"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:overScrollMode="never"
+                android:scrollbars="none"
+                android:visibility="gone"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/searchBar">
+
+                <LinearLayout
+                    android:id="@+id/layoutFavorites"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
+
+            <!-- Actions -->
+            <LinearLayout
+                android:id="@+id/layoutActions"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="horizontal"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/scrollFavorites">
+
+                <TextView
+                    android:id="@+id/btnFavorite"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_chip"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:foreground="?android:attr/selectableItemBackground"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:paddingStart="6dp"
+                    android:paddingTop="9dp"
+                    android:paddingEnd="6dp"
+                    android:paddingBottom="9dp"
+                    android:text="☆ Save"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12.5sp" />
+
+                <TextView
+                    android:id="@+id/btnShare"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_chip"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:foreground="?android:attr/selectableItemBackground"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:paddingStart="6dp"
+                    android:paddingTop="9dp"
+                    android:paddingEnd="6dp"
+                    android:paddingBottom="9dp"
+                    android:text="↗ Share"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12.5sp" />
+
+                <TextView
+                    android:id="@+id/btnRefresh"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_chip"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:foreground="?android:attr/selectableItemBackground"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:paddingStart="6dp"
+                    android:paddingTop="9dp"
+                    android:paddingEnd="6dp"
+                    android:paddingBottom="9dp"
+                    android:text="⟳ Refresh"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12.5sp" />
+
+                <TextView
+                    android:id="@+id/btnLang"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_chip"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:foreground="?android:attr/selectableItemBackground"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:paddingStart="6dp"
+                    android:paddingTop="9dp"
+                    android:paddingEnd="6dp"
+                    android:paddingBottom="9dp"
+                    android:text="हिन्दी"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12.5sp" />
+
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvStatus"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:textColor="#B3FFFFFF"
+                android:textSize="12sp"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/layoutActions" />
+
+            <TextView
+                android:id="@+id/tvRainSoon"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_banner"
+                android:fontFamily="sans-serif-medium"
+                android:padding="12dp"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"
+                android:visibility="gone"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/tvStatus" />
+
             <!-- Hero: place + big temperature, sits straight on the sky -->
             <TextView
                 android:id="@+id/tvLocationName"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="28dp"
+                android:layout_marginTop="24dp"
                 android:fontFamily="sans-serif-medium"
                 android:shadowColor="#66000000"
                 android:shadowDy="2"
@@ -92,7 +232,7 @@
                 android:textSize="28sp"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@id/searchBar" />
+                app:layout_constraintTop_toBottomOf="@id/tvRainSoon" />
 
             <TextView
                 android:id="@+id/tvLocationHierarchy"
@@ -270,6 +410,36 @@
 
             </GridLayout>
 
+            <!-- Farm advice -->
+            <LinearLayout
+                android:id="@+id/cardFarm"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:background="@drawable/bg_panel"
+                android:orientation="vertical"
+                android:padding="16dp"
+                android:visibility="gone"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/gridDetails">
+
+                <TextView
+                    android:id="@+id/tvFarmTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="🌾 Farm advice"
+                    android:textColor="#FFFFFF"
+                    android:textSize="16sp" />
+
+                <LinearLayout
+                    android:id="@+id/layoutFarmContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </LinearLayout>
+
             <!-- Hourly -->
             <LinearLayout
                 android:id="@+id/cardHourly"
@@ -284,9 +454,10 @@
                 android:paddingBottom="16dp"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@id/gridDetails">
+                app:layout_constraintTop_toBottomOf="@id/cardFarm">
 
                 <TextView
+                    android:id="@+id/tvHourlyTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:fontFamily="sans-serif-medium"
@@ -323,6 +494,7 @@
                 app:layout_constraintTop_toBottomOf="@id/cardHourly">
 
                 <TextView
+                    android:id="@+id/tvDailyTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:fontFamily="sans-serif-medium"
@@ -353,8 +525,8 @@
             <!-- Weather cat: perched on the top edge of the tiles (declared late so it draws on top) -->
             <com.example.indiavillageweather.ui.CatView
                 android:id="@+id/catView"
-                android:layout_width="260dp"
-                android:layout_height="173dp"
+                android:layout_width="230dp"
+                android:layout_height="150dp"
                 android:translationY="8dp"
                 app:layout_constraintBottom_toTopOf="@id/gridDetails"
                 app:layout_constraintEnd_toEndOf="parent" />
