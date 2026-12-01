@@ -258,72 +258,148 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // ------------------------------------------------- live location (GPS first, accuracy checked)
+
+    private var locListener: LocationListener? = null
+    private var bestFix: Location? = null
+    private val locTimeout = Runnable { finishLocationFix() }
+
+    private fun stopLocationUpdates() {
+        mainHandler.removeCallbacks(locTimeout)
+        try {
+            locListener?.let { locationManager.removeUpdates(it) }
+        } catch (e: Exception) {
+            Log.w("MainActivity", "removeUpdates failed", e)
+        }
+        locListener = null
+    }
+
+    private fun finishLocationFix() {
+        stopLocationUpdates()
+        val fix = bestFix
+        bestFix = null
+        if (fix != null) {
+            resolveLocationNameAndFetchWeather(fix.latitude, fix.longitude)
+        } else {
+            progressBar.visibility = View.GONE
+            Toast.makeText(
+                this,
+                t("Could not get your location. Search your village.", "लोकेशन नहीं मिली। गाँव खोजें।"),
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
     @SuppressLint("MissingPermission")
     private fun getCurrentLocationWeather() {
         locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        stopLocationUpdates()
+        bestFix = null
         progressBar.visibility = View.VISIBLE
 
-        val locationListener = object : LocationListener {
-            override fun onLocationChanged(location: Location) {
-                locationManager.removeUpdates(this)
-                resolveLocationNameAndFetchWeather(location.latitude, location.longitude)
-            }
-
-            override fun onProviderDisabled(provider: String) {
-                progressBar.visibility = View.GONE
-                Toast.makeText(this@MainActivity, "Please turn on GPS", Toast.LENGTH_SHORT).show()
-            }
-        }
-
         try {
-            val lastKnownGps = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER)
-            val lastKnownNet = locationManager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
-            val bestLastLocation = lastKnownGps ?: lastKnownNet
-
-            if (bestLastLocation != null) {
-                resolveLocationNameAndFetchWeather(bestLastLocation.latitude, bestLastLocation.longitude)
+            val gpsOn = locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)
+            val netOn = locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+            if (!gpsOn && !netOn) {
+                progressBar.visibility = View.GONE
+                Toast.makeText(
+                    this,
+                    t("Turn on location (GPS) or search your village.", "लोकेशन (GPS) चालू करें या गाँव खोजें।"),
+                    Toast.LENGTH_LONG
+                ).show()
+                return
+            }
+            if (!gpsOn) {
+                Toast.makeText(
+                    this,
+                    t("Turn on GPS for village-level accuracy.", "सही लोकेशन के लिए GPS चालू करें।"),
+                    Toast.LENGTH_SHORT
+                ).show()
             }
 
-            when {
-                locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> {
-                    locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 0L, 0f, locationListener)
-                }
-                locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) -> {
-                    locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 0L, 0f, locationListener)
-                }
-                else -> {
-                    progressBar.visibility = View.GONE
-                    Toast.makeText(this, "GPS is off. Search village manually.", Toast.LENGTH_SHORT).show()
-                }
+            // Only trust a cached fix if it is fresh (< 2 min) and reasonably precise (< 500 m).
+            val now = System.currentTimeMillis()
+            bestFix = listOf(
+                LocationManager.GPS_PROVIDER,
+                LocationManager.NETWORK_PROVIDER,
+                LocationManager.PASSIVE_PROVIDER
+            ).mapNotNull { prov ->
+                try { locationManager.getLastKnownLocation(prov) } catch (e: Exception) { null }
+            }.filter { now - it.time < 120_000L && it.hasAccuracy() && it.accuracy < 500f }
+                .minByOrNull { it.accuracy }
+            val seeded = bestFix
+            if (seeded != null && seeded.accuracy <= 100f) {
+                finishLocationFix()
+                return
             }
+
+            val listener = object : LocationListener {
+                override fun onLocationChanged(location: Location) {
+                    val b = bestFix
+                    val better = b == null || !b.hasAccuracy() ||
+                            (location.hasAccuracy() && location.accuracy <= b.accuracy) ||
+                            location.time - b.time > 30_000L
+                    if (better) bestFix = location
+                    // Wait until the fix is within ~100 m (GPS), then stop
+                    if (location.hasAccuracy() && location.accuracy <= 100f) finishLocationFix()
+                }
+
+                override fun onProviderEnabled(provider: String) {}
+
+                override fun onProviderDisabled(provider: String) {}
+
+                @Deprecated("Deprecated in Java")
+                override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+            }
+            locListener = listener
+            if (gpsOn) locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 0L, 0f, listener, Looper.getMainLooper())
+            if (netOn) locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 0L, 0f, listener, Looper.getMainLooper())
+            // Give GPS time to lock; if only network is on, don't make the user wait long.
+            mainHandler.postDelayed(locTimeout, if (gpsOn) 20_000L else 6_000L)
         } catch (e: Exception) {
             progressBar.visibility = View.GONE
             Log.e("MainActivity", "Location error", e)
         }
     }
 
-    private fun resolveLocationNameAndFetchWeather(lat: Double, lon: Double) {
-        executor.execute {
-            var cityName = "Current Location"
-            var hierarchy = "Lat: ${String.format(Locale.getDefault(), "%.2f", lat)}, Lon: ${String.format(Locale.getDefault(), "%.2f", lon)}"
+    override fun onDestroy() {
+        stopLocationUpdates()
+        super.onDestroy()
+    }
 
-            try {
-                val geocoder = Geocoder(this, Locale.getDefault())
-                @Suppress("DEPRECATION")
-                val addresses = geocoder.getFromLocation(lat, lon, 1)
-                if (!addresses.isNullOrEmpty()) {
-                    val addr = addresses[0]
-                    cityName = addr.subLocality ?: addr.locality ?: addr.subAdminArea ?: "My Village"
-                    val state = addr.adminArea ?: ""
-                    val country = addr.countryName ?: ""
-                    hierarchy = listOf(cityName, state, country).filter { it.isNotEmpty() }.joinToString(", ")
-                }
+    /** GPS fix -> village name via Nominatim + Overpass + BigDataCloud, then Android Geocoder as fallback. */
+    private fun resolveLocationNameAndFetchWeather(lat: Double, lon: Double) {
+        val isHindi = hindi
+        executor.execute {
+            var place: Place? = try {
+                GeoResolver.reverse(lat, lon, isHindi)
             } catch (e: Exception) {
-                Log.e("MainActivity", "Geocoder error", e)
+                Log.e("MainActivity", "GeoResolver error", e)
+                null
             }
 
-            val place = Place(cityName, hierarchy, lat, lon, 0L)
-            mainHandler.post { loadPlace(place) }
+            if (place == null) {
+                var cityName = "Current Location"
+                var hierarchy = "Lat: ${String.format(Locale.US, "%.4f", lat)}, Lon: ${String.format(Locale.US, "%.4f", lon)}"
+                try {
+                    val geocoder = Geocoder(this, Locale.getDefault())
+                    @Suppress("DEPRECATION")
+                    val addresses = geocoder.getFromLocation(lat, lon, 1)
+                    if (!addresses.isNullOrEmpty()) {
+                        val addr = addresses[0]
+                        cityName = addr.subLocality ?: addr.locality ?: addr.featureName ?: addr.subAdminArea ?: "My Village"
+                        val state = addr.adminArea ?: ""
+                        val country = addr.countryName ?: ""
+                        hierarchy = listOf(cityName, state, country).filter { it.isNotEmpty() }.joinToString(", ")
+                    }
+                } catch (e: Exception) {
+                    Log.e("MainActivity", "Geocoder error", e)
+                }
+                place = Place(cityName, hierarchy, lat, lon, 0L)
+            }
+
+            val resolved: Place = place
+            mainHandler.post { loadPlace(resolved) }
         }
     }
 
@@ -384,9 +460,7 @@ class MainActivity : AppCompatActivity() {
 
         executor.execute {
             try {
-                val encoded = java.net.URLEncoder.encode(query, "UTF-8")
-                var results = geocode(encoded, true)
-                if (results.isEmpty()) results = geocode(encoded, false)
+                val results = GeoResolver.search(query, hindi)
                 mainHandler.post {
                     progressBar.visibility = View.GONE
                     when {
@@ -404,25 +478,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-    }
-
-    /** Up to 10 matches. India first; many villages share a name (there are dozens of "Rampur"). */
-    private fun geocode(encoded: String, indiaOnly: Boolean): List<Place> {
-        val lang = if (hindi) "hi" else "en"
-        val url = "https://geocoding-api.open-meteo.com/v1/search?name=$encoded&count=10&language=$lang&format=json" +
-                (if (indiaOnly) "&countryCode=IN" else "")
-        val arr = JSONObject(httpGet(url)).optJSONArray("results") ?: return emptyList()
-        val out = ArrayList<Place>()
-        for (i in 0 until arr.length()) {
-            val o = arr.getJSONObject(i)
-            val name = o.optString("name")
-            val hierarchy = listOf(
-                name, o.optString("admin3"), o.optString("admin2"),
-                o.optString("admin1"), o.optString("country")
-            ).filter { it.isNotEmpty() }.distinct().joinToString(", ")
-            out.add(Place(name, hierarchy, o.getDouble("latitude"), o.getDouble("longitude"), o.optLong("population", 0L)))
-        }
-        return out
     }
 
     private fun showPlacePicker(list: List<Place>) {
