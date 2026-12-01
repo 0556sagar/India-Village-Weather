@@ -7,8 +7,8 @@ A native, fast, lightweight Android weather application built in **100% Kotlin**
 ## ✨ Key Features
 
 ### 📍 Village-Level Search & GPS Location Sync
-- **Pan-India Search:** Search weather conditions for thousands of Indian villages, towns, tehsils, and cities via OpenStreetMap Nominatim geocoding.
-- **Automatic GPS Location Sync:** Automatically detects device location using Android `LocationManager` and `Geocoder` to load hyper-local village weather.
+- **Pan-India Search:** Search weather conditions for thousands of Indian villages, towns, tehsils, and cities by querying Open-Meteo Geocoding, OpenStreetMap Nominatim and Photon in parallel and merging the results, so small villages and hamlets are found too.
+- **Automatic GPS Location Sync:** GPS-first fix from Android `LocationManager` (waits for ~100 m accuracy, ignores stale cached fixes). The village name is resolved with Nominatim reverse, Overpass nearest-village lookup and BigDataCloud, with Android `Geocoder` as the offline fallback.
 - **Census Population Lookup:** Displays village/town census details via OpenStreetMap/Wikidata integration (`P1082`).
 
 ### 🌡️ Real-Time & Extended Forecasts
@@ -39,7 +39,7 @@ A native, fast, lightweight Android weather application built in **100% Kotlin**
   - `androidx.constraintlayout:constraintlayout` & `androidx.cardview:cardview`
   - `androidx.lifecycle:lifecycle-livedata-ktx` & `lifecycle-viewmodel-ktx`
   - `LocationManager` & `Geocoder` APIs
-  - Open-Meteo & OpenStreetMap Nominatim APIs
+  - Open-Meteo, OpenStreetMap Nominatim, Photon (Komoot), Overpass and BigDataCloud free APIs (no keys)
 
 ---
 
