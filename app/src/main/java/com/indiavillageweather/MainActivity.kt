@@ -600,7 +600,7 @@ class MainActivity : AppCompatActivity() {
             val forecastUrl = "https://api.open-meteo.com/v1/forecast" +
                     "?latitude=${String.format(Locale.US, "%.4f", place.lat)}" +
                     "&longitude=${String.format(Locale.US, "%.4f", place.lon)}" +
-                    "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m,wind_direction_10m" +
+                    "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m,wind_direction_10m,cloud_cover,precipitation" +
                     "&hourly=temperature_2m,weather_code,precipitation_probability,wind_speed_10m,soil_moisture_0_to_1cm" +
                     "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,et0_fao_evapotranspiration" +
                     "&timezone=auto&forecast_days=7"
@@ -725,7 +725,9 @@ class MainActivity : AppCompatActivity() {
         )
 
         val nowMin = minutesOf(nowTime.substringAfter("T"))
-        val twilight = Math.abs(nowMin - minutesOf(sunrise)) <= 50 || Math.abs(nowMin - minutesOf(sunset)) <= 50
+        val sunriseMin = minutesOf(sunrise)
+        val sunsetMin = minutesOf(sunset)
+        val twilight = Math.abs(nowMin - sunriseMin) <= 50 || Math.abs(nowMin - sunsetMin) <= 50
 
         return WeatherUi(
             temp = current.getDouble("temperature_2m"),
@@ -733,6 +735,8 @@ class MainActivity : AppCompatActivity() {
             humidity = current.getInt("relative_humidity_2m"),
             wind = current.getDouble("wind_speed_10m"),
             windDir = current.optInt("wind_direction_10m", -1),
+            cloudCover = current.optInt("cloud_cover", -1),
+            precipMm = current.optDouble("precipitation", -1.0),
             code = current.getInt("weather_code"),
             isDay = current.optInt("is_day", 1) == 1,
             twilight = twilight,
@@ -742,6 +746,9 @@ class MainActivity : AppCompatActivity() {
             uv = daily.getJSONArray("uv_index_max").optDouble(0, 0.0),
             sunrise = sunrise,
             sunset = sunset,
+            sunriseMin = sunriseMin,
+            sunsetMin = sunsetMin,
+            nowMin = nowMin,
             aqi = aqi,
             nowDate = nowTime.substring(0, 10),
             hours = hours,
@@ -830,7 +837,18 @@ class MainActivity : AppCompatActivity() {
         val advice = FarmAdvisor.advise(u.farm, hindi)
 
         if (!silent) {
-            weatherBackgroundView.setWeather(u.code, u.isDay, u.twilight, u.wind.toFloat())
+            weatherBackgroundView.setWeather(
+                weatherCode = u.code,
+                isDay = u.isDay,
+                twilight = u.twilight,
+                windKmh = u.wind.toFloat(),
+                windDirDeg = if (u.windDir >= 0) u.windDir.toFloat() else -1f,
+                cloudCoverPct = u.cloudCover,
+                precipMm = u.precipMm.toFloat(),
+                sunriseMin = u.sunriseMin,
+                sunsetMin = u.sunsetMin,
+                nowMin = u.nowMin
+            )
             catView.setWeather(u.code, u.isDay, u.temp)
             catView.setContext(u.temp, u.feels, u.humidity, u.wind, u.rainToday, u.uv, u.aqi)
             catView.setExtraLines(advice.map { it.cat })
@@ -1318,6 +1336,8 @@ private data class WeatherUi(
     val humidity: Int,
     val wind: Double,
     val windDir: Int,
+    val cloudCover: Int,
+    val precipMm: Double,
     val code: Int,
     val isDay: Boolean,
     val twilight: Boolean,
@@ -1327,6 +1347,9 @@ private data class WeatherUi(
     val uv: Double,
     val sunrise: String,
     val sunset: String,
+    val sunriseMin: Int,
+    val sunsetMin: Int,
+    val nowMin: Int,
     val aqi: Int?,
     val nowDate: String,
     val hours: List<HourUi>,
