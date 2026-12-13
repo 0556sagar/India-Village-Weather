@@ -54,7 +54,7 @@ class CatView @JvmOverloads constructor(
 ) : View(context, attrs, defStyleAttr) {
 
     private enum class Eyes { OPEN, SCARED, SLEEP, HAPPY }
-    private enum class Beh { NONE, YAWN, WASH, SNEEZE, EAT, PLAY }
+    private enum class Beh { NONE, YAWN, WASH, SNEEZE, EAT, PLAY, KNEAD }
 
     private companion object {
         const val R_NONE = 0
@@ -220,6 +220,30 @@ class CatView @JvmOverloads constructor(
     )
 
     // ======================================================== extra chatter
+    private val slowBlinkLines = listOf(
+        "Dekho, main dheere se aankh jhapki - yeh 'slow blink' hoti hai, iska matlab pyaar hota hai 😌",
+        "Asli billiyan aise hi 'I love you' bolti hain, bina bole 💛",
+        "Slow blink wapas karo, main samjhungi tum bhi mujhe pasand karte ho."
+    )
+    private val kneadLines = listOf(
+        "Main 'making biscuits' kar rahi hoon - yeh asli billiyon ki ek purani aadat hai 🐾",
+        "Bachpan mein maa ka doodh peete waqt aise hi karte the, ab aadat ban gayi.",
+        "Paws se halka sa dabana sukoon deta hai, try karke dekho kabhi!"
+    )
+    private val stalkLines = listOf(
+        "Shhh... main shikar pe hoon 🕵️‍♀️", "Dheere... dheere... abhi nahi...", "Target locked! 🎯"
+    )
+    private val pounceLines = listOf(
+        "Pakad liya! 😼", "Haha, main jeet gayi!", "Asli shikari hoon main, dekha?"
+    )
+    private val chatterLines = listOf(
+        "Ke-ke-ke-ke! (ye awaz tab aati hai jab hum chidiya ya titli dekhte hain)",
+        "Mera jabda aise hi kaanpta hai jab koi ud-ta hua shikar dikhta hai!"
+    )
+    private val bontLines = listOf(
+        "Yeh headbutt hai - asli billiyan apno ko aise hi apna maanti hain 💛",
+        "Bunting kehte hain isse, matlab 'tum mere ho'!"
+    )
     private val boredLines = listOf(
         "Hey! Bahut der ho gayi, mujhe bhool toh nahi gaye? 🙀",
         "Thoda dhyan do na, bore ho rahi hoon!",
@@ -239,6 +263,8 @@ class CatView @JvmOverloads constructor(
 
     private var blinkNext = 2.5f
     private var blinkT = -1f
+    private var slowBlinkT = -1f
+    private var slowBlinkNext = 10f + Random.nextFloat() * 10f
     private var twitchNext = 5f
     private var twitchT = -1f
     private var twitchLeft = true
@@ -283,6 +309,7 @@ class CatView @JvmOverloads constructor(
     private var bfX = 0f
     private var bfY = 0f
     private var bfNext = 9f
+    private var bfPounced = false
 
     private var bubbleText = ""
     private var bubbleLayout: StaticLayout? = null
@@ -361,9 +388,16 @@ class CatView @JvmOverloads constructor(
     private val chinShade = RadialGradient(
         225f, 152f, 30f, intArrayOf(0x66803E10, 0x00803E10), null, Shader.TileMode.CLAMP
     )
+    // Real cats commonly have green, amber/gold or hazel eyes - pick one per app session so
+    // Billu isn't identical every time, like a real cat would vary from the next.
+    private val eyeColorSets = arrayOf(
+        intArrayOf(0xFFE0EC7A.toInt(), 0xFF8BC34A.toInt(), 0xFF2E5A12.toInt()), // green
+        intArrayOf(0xFFFFE9A6.toInt(), 0xFFE8A33D.toInt(), 0xFF8A4F0A.toInt()), // amber/gold
+        intArrayOf(0xFFD9C48A.toInt(), 0xFF9C7A3C.toInt(), 0xFF4A3410.toInt())  // hazel
+    )
     private val irisShader = RadialGradient(
         0f, 0f, 10f,
-        intArrayOf(0xFFE0EC7A.toInt(), 0xFF8BC34A.toInt(), 0xFF2E5A12.toInt()),
+        eyeColorSets[Random.nextInt(eyeColorSets.size)],
         floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
     )
     private val groundShader = RadialGradient(
@@ -664,8 +698,15 @@ class CatView @JvmOverloads constructor(
             R_HEAD -> {
                 happyT = 1.3f
                 spawnHeart(2)
-                spawnEmote("😻")
-                say(pick(petLines), 2600L)
+                if (affection > 0.4f && Random.nextFloat() < 0.3f) {
+                    // bunting / head-bonk - a real cat marking you as "theirs"
+                    hopT = 0f
+                    spawnEmote("💛")
+                    say(pick(bontLines), 2600L)
+                } else {
+                    spawnEmote("😻")
+                    say(pick(petLines), 2600L)
+                }
             }
             else -> {
                 hopT = 0f
@@ -751,15 +792,21 @@ class CatView @JvmOverloads constructor(
     private fun startIdleBehaviour() {
         val r = Random.nextFloat()
         when {
-            r < 0.24f -> startBeh(Beh.YAWN, 1.7f)
-            r < 0.50f -> if (!umbrella) startBeh(Beh.WASH, 2.8f) else startBeh(Beh.YAWN, 1.7f)
-            r < 0.66f -> tailFlickT = 1.0f
-            r < 0.76f && shiver -> {
+            r < 0.20f -> startBeh(Beh.YAWN, 1.7f)
+            r < 0.42f -> if (!umbrella) startBeh(Beh.WASH, 2.8f) else startBeh(Beh.YAWN, 1.7f)
+            r < 0.56f -> tailFlickT = 1.0f
+            r < 0.64f && shiver -> {
                 startBeh(Beh.SNEEZE, 0.9f)
                 spawnEmote("🤧")
                 say("Achoo! Thand lag gayi 🤧", 2200L)
             }
-            r < 0.90f && !asleep && !umbrella && !shiver -> {
+            r < 0.78f && affection > 0.35f && !umbrella && !asleep -> {
+                // content and relaxed enough to "make biscuits" - a real cat comfort behaviour
+                startBeh(Beh.KNEAD, 3.0f)
+                spawnEmote("🐾")
+                if (bubbleT < 0f) say(pick(kneadLines), 2800L)
+            }
+            r < 0.92f && !asleep && !umbrella && !shiver -> {
                 // a little burst of playfulness - the cat's own "entertainment" moment
                 startBeh(Beh.PLAY, 1.4f)
                 tailFlickT = 1.1f
@@ -798,6 +845,21 @@ class CatView @JvmOverloads constructor(
         if (earFlickT >= 0f) {
             earFlickT += dt / 0.45f
             if (earFlickT >= 1f) earFlickT = -1f
+        }
+        // slow blink: a real cat's trust/affection gesture - a long, soft eye-close
+        if (slowBlinkT >= 0f) {
+            slowBlinkT += dt / 1.1f
+            if (slowBlinkT >= 1f) slowBlinkT = -1f
+        } else {
+            slowBlinkNext -= dt
+            if (slowBlinkNext <= 0f) {
+                val likelyNow = petting || affection > 0.5f
+                slowBlinkNext = if (likelyNow) 8f + Random.nextFloat() * 10f else 16f + Random.nextFloat() * 18f
+                if (!asleep && !scared && eyes != Eyes.SLEEP && (likelyNow || Random.nextFloat() < 0.35f)) {
+                    slowBlinkT = 0f
+                    if (bubbleT < 0f) say(pick(slowBlinkLines), 2800L)
+                }
+            }
         }
         if (tailFlickT > 0f) tailFlickT = max(0f, tailFlickT - dt)
         if (annoyedT > 0f) annoyedT = max(0f, annoyedT - dt)
@@ -890,12 +952,22 @@ class CatView @JvmOverloads constructor(
             giveTreat()
         }
 
-        // butterfly
+        // butterfly - real cats stalk, chatter their jaw, then pounce at moving prey
         if (bfActive) {
             bfT += dt
-            if (bfT > 9f) bfActive = false
             bfX = 60f + 150f * (0.5f + 0.5f * sin(bfT * 0.7f))
             bfY = 70f + 35f * sin(bfT * 1.9f) + 10f * sin(bfT * 5f)
+            if (!bfPounced && bfT in 3.4f..4.4f && beh == Beh.NONE && Random.nextFloat() < 0.03f) {
+                // pounce! the "hunt" ends either way - a real cat doesn't always catch it
+                bfPounced = true
+                hopT = 0f
+                val caught = Random.nextFloat() < 0.6f
+                spawnEmote(if (caught) "🐾" else "💨")
+                say(if (caught) pick(pounceLines) else "Aaj nahi mili... agli baar zaroor! 😼", 2400L)
+                bfActive = false
+            } else if (bfT > 9f) {
+                bfActive = false
+            }
         } else {
             bfNext -= dt
             if (bfNext <= 0f) {
@@ -905,7 +977,10 @@ class CatView @JvmOverloads constructor(
                 ) {
                     bfActive = true
                     bfT = 0f
-                    if (bubbleT < 0f && Random.nextBoolean()) say("Titli! Meow! 🦋", 2400L)
+                    bfPounced = false
+                    if (bubbleT < 0f) {
+                        say(if (Random.nextFloat() < 0.5f) pick(chatterLines) else pick(stalkLines), 2600L)
+                    }
                 }
             }
         }
@@ -993,7 +1068,9 @@ class CatView @JvmOverloads constructor(
             if (shiver && !asleep) tremble += sin(time * 47f) * 0.45f
             if (petting) tremble += sin(time * 36f) * 0.3f
         }
-        canvas.translate(-4f + tremble, hop)
+        // gentle rhythmic press while "making biscuits" - a real paw-kneading comfort habit
+        val kneadPulse = if (beh == Beh.KNEAD) (0.5f + 0.5f * sin(behT * pif * 6f)) * 2f else 0f
+        canvas.translate(-4f + tremble, hop + kneadPulse)
 
         drawCat(canvas)
         canvas.restore()
@@ -1488,7 +1565,15 @@ class CatView @JvmOverloads constructor(
 
     private fun drawOpenEye(c: Canvas, ex: Float, ey: Float, outer: Float, wide: Boolean, grumpy: Boolean) {
         val blink = if (blinkT >= 0f) sin(blinkT * pif) else 0f
-        val open = ((1f - 0.95f * blink) * (1f - lidDrop * 0.4f)).coerceAtLeast(0.05f)
+        // slow blink: ease closed, hold, ease open - slower and gentler than a normal blink
+        val slow = if (slowBlinkT in 0f..1f) {
+            when {
+                slowBlinkT < 0.3f -> slowBlinkT / 0.3f
+                slowBlinkT < 0.7f -> 1f
+                else -> 1f - (slowBlinkT - 0.7f) / 0.3f
+            }
+        } else 0f
+        val open = ((1f - 0.95f * blink) * (1f - lidDrop * 0.4f) * (1f - 0.92f * slow)).coerceAtLeast(0.05f)
         val hw = if (wide) 12f else 10.5f
         val up = if (wide) 11f else 8.4f
         val down = if (wide) 8.5f else 6.2f
