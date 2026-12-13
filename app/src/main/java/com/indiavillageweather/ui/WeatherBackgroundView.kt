@@ -66,6 +66,18 @@ class WeatherBackgroundView @JvmOverloads constructor(
     private val dm = resources.displayMetrics
     private var scene = Scene.CLEAR_DAY
     private var windKmh = 8f
+
+    // --------------------------------------------------- real-time data inputs
+    // All default to a "no data" sentinel (-1) so the legacy setWeatherCondition()
+    // entry point keeps its original look when the caller has nothing to offer.
+    private var windDirDeg = -1f          // meteorological "from" direction, degrees
+    private var windDirX = -1f            // resolved horizontal drift sign/strength (-1..1)
+    private var cloudCoverPct = -1        // Open-Meteo current cloud_cover, 0..100
+    private var precipMm = -1f            // Open-Meteo current precipitation, mm (last hour)
+    private var sunriseMin = -1
+    private var sunsetMin = -1
+    private var nowMin = -1
+
     private var fade = 1f
     private var time = 0f
     private var lastNanos = 0L
@@ -178,6 +190,14 @@ class WeatherBackgroundView @JvmOverloads constructor(
     private var rainCount = 0
     private var snowy = false
 
+    // ------------------------------------------------------- ground splashes
+    private class Splash(var x: Float, var age: Float, val maxAge: Float)
+    private val splashes = ArrayList<Splash>()
+    private var splashSpawnAcc = 0f
+    private val splashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; color = 0xFFD6E8FF.toInt()
+    }
+
     // --------------------------------------------------------------- lightning
     private var boltT = 99f
     private var boltNext = 1.5f
@@ -190,19 +210,52 @@ class WeatherBackgroundView @JvmOverloads constructor(
     fun setWeatherCondition(weatherCode: Int, isDay: Boolean) = setWeather(weatherCode, isDay, false, windKmh)
 
     /**
-     * @param weatherCode Open-Meteo WMO weather code
-     * @param twilight    true within ~50 min of sunrise/sunset (paints the golden-hour sky)
-     * @param windKmh     slants rain, speeds clouds and drifts snow
+     * @param weatherCode  Open-Meteo WMO weather code
+     * @param twilight     true within ~50 min of sunrise/sunset (paints the golden-hour sky)
+     * @param windKmh      slants rain, speeds clouds and drifts snow
+     * @param windDirDeg   meteorological wind direction ("blowing from"), degrees; -1 = unknown
+     * @param cloudCoverPct real current cloud cover, 0..100; -1 = unknown (falls back to a
+     *                      fixed per-scene cloud field)
+     * @param precipMm     real current precipitation rate in mm; -1 = unknown (falls back to a
+     *                      fixed per-scene particle count)
+     * @param sunriseMin, sunsetMin, nowMin  minutes-since-midnight (local); -1 = unknown
+     *        (falls back to a fixed sun/moon position). Used to place the sun/moon on a real
+     *        sunrise-to-sunset arc instead of a static corner.
      */
-    fun setWeather(weatherCode: Int, isDay: Boolean, twilight: Boolean = false, windKmh: Float = this.windKmh) {
+    fun setWeather(
+        weatherCode: Int,
+        isDay: Boolean,
+        twilight: Boolean = false,
+        windKmh: Float = this.windKmh,
+        windDirDeg: Float = this.windDirDeg,
+        cloudCoverPct: Int = this.cloudCoverPct,
+        precipMm: Float = this.precipMm,
+        sunriseMin: Int = this.sunriseMin,
+        sunsetMin: Int = this.sunsetMin,
+        nowMin: Int = this.nowMin
+    ) {
         val next = sceneFor(weatherCode, isDay, twilight)
         this.windKmh = windKmh.coerceIn(0f, 80f)
+        this.windDirDeg = windDirDeg
+        this.windDirX = if (windDirDeg >= 0f) {
+            // "From" direction -> the direction it blows TOWARD is +180; project onto screen x.
+            sin(Math.toRadians((windDirDeg + 180f).toDouble())).toFloat()
+        } else -1f
+        this.cloudCoverPct = cloudCoverPct.coerceIn(-1, 100)
+        this.precipMm = precipMm
+        this.sunriseMin = sunriseMin
+        this.sunsetMin = sunsetMin
+        this.nowMin = nowMin
         if (next != scene) {
             cur.copyInto(from)
             blend = 0f
             fade = 0f
             scene = next
             configureScene()
+        } else if (width > 0 && height > 0) {
+            // Same scene: avoid resetting cloud/rain/snow fields (it would jump on every
+            // periodic refresh). The sun/moon arc is cheap and time-based, so keep it live.
+            computeSunMoon(width.toFloat(), height.toFloat())
         }
         invalidate()
     }
@@ -306,8 +359,33 @@ class WeatherBackgroundView @JvmOverloads constructor(
             Scene.SNOW_DAY, Scene.SNOW_NIGHT -> floatArrayOf(6f, 0.9f, 1.4f, 0.02f, 0.30f, 215f)
             Scene.DUSK -> floatArrayOf(4f, 0.6f, 1.0f, 0.10f, 0.40f, 215f)
         }
-        val n = spec[0].toInt()
+
+        // Real cloud_cover (0-100%) nudges how many/how dense clouds look beyond the scene's
+        // base look - e.g. a "partly cloudy" reading of 25% vs 55% shouldn't render identically.
+        // Only scenes whose sky isn't already defined by precipitation/fog get the full swing;
+        // rain/storm/snow/fog keep their own (already dense) baseline with a smaller nudge.
+        val coverFrac = if (cloudCoverPct in 0..100) cloudCoverPct / 100f else -1f
+        val skyDrivenByCover = scene == Scene.CLEAR_DAY || scene == Scene.CLEAR_NIGHT ||
+            scene == Scene.PARTLY_DAY || scene == Scene.PARTLY_NIGHT ||
+            scene == Scene.OVERCAST_DAY || scene == Scene.OVERCAST_NIGHT || scene == Scene.DUSK
+        val countMul: Float
+        val alphaMul: Float
+        if (coverFrac >= 0f) {
+            if (skyDrivenByCover) {
+                countMul = 0.5f + coverFrac * 1.3f   // thin sky -> near-empty, overcast -> dense
+                alphaMul = 0.6f + coverFrac * 0.55f
+            } else {
+                countMul = 0.85f + coverFrac * 0.3f
+                alphaMul = 0.9f + coverFrac * 0.15f
+            }
+        } else {
+            countMul = 1f
+            alphaMul = 1f
+        }
+
+        val n = max(1, (spec[0] * countMul).toInt())
         val windMul = 1f + windKmh / 25f
+        val dirSign = if (windDirX != 0f) windDirX else -1f
         for (i in 0 until n) {
             val t = i / max(1f, n - 1f)
             clouds.add(
@@ -315,9 +393,9 @@ class WeatherBackgroundView @JvmOverloads constructor(
                     x = -0.2f + 1.5f * ((t + Random.nextFloat() * 0.15f) % 1f),
                     y = spec[3] + (spec[4] - spec[3]) * Random.nextFloat(),
                     scale = spec[1] + (spec[2] - spec[1]) * Random.nextFloat(),
-                    speed = (0.004f + Random.nextFloat() * 0.008f) * windMul,
+                    speed = (0.004f + Random.nextFloat() * 0.008f) * windMul * dirSign,
                     shape = Random.nextInt(3),
-                    alpha = (spec[5] * (0.75f + 0.25f * Random.nextFloat())).toInt()
+                    alpha = (spec[5] * alphaMul * (0.75f + 0.25f * Random.nextFloat())).toInt().coerceIn(0, 255)
                 )
             )
         }
@@ -327,17 +405,21 @@ class WeatherBackgroundView @JvmOverloads constructor(
         val w = width.toFloat()
         val h = height.toFloat()
 
-        // rain
+        // rain - base count per scene, nudged by the real precipitation rate (mm) so a light
+        // shower and a downpour of the same WMO code don't look identical.
         for (l in rainLayers) l.clear()
-        rainCount = when (scene) {
+        val rainBaseCount = when (scene) {
             Scene.DRIZZLE -> 70
             Scene.RAIN -> 150
             Scene.STORM -> 240
             else -> 0
         }
+        val precipMul = if (precipMm >= 0f) (0.6f + (precipMm / 6f).coerceIn(0f, 1.1f)) else 1f
+        rainCount = (rainBaseCount * precipMul).toInt()
         val share = floatArrayOf(0.35f, 0.35f, 0.30f)
         val speedMul = floatArrayOf(0.55f, 0.8f, 1.1f)
-        val base = if (scene == Scene.DRIZZLE) 0.55f else if (scene == Scene.STORM) 1.35f else 1.0f
+        val base = (if (scene == Scene.DRIZZLE) 0.55f else if (scene == Scene.STORM) 1.35f else 1.0f) *
+            (if (precipMm >= 0f) (0.85f + (precipMm / 10f).coerceIn(0f, 0.6f)) else 1f)
         for (layer in 0 until 3) {
             val n = (rainCount * share[layer]).toInt()
             for (i in 0 until n) {
@@ -351,10 +433,11 @@ class WeatherBackgroundView @JvmOverloads constructor(
             }
         }
 
-        // snow
+        // snow - same real precip-rate nudge as rain
         for (l in snowLayers) l.clear()
         if (snowy) {
-            val counts = intArrayOf(50, 45, 35)
+            val snowMul = if (precipMm >= 0f) (0.65f + (precipMm / 4f).coerceIn(0f, 1f)) else 1f
+            val counts = intArrayOf((50 * snowMul).toInt(), (45 * snowMul).toInt(), (35 * snowMul).toInt())
             val sizes = floatArrayOf(1.6f, 2.8f, 4.6f)
             val speeds = floatArrayOf(0.035f, 0.06f, 0.095f)
             for (layer in 0 until 3) {
@@ -371,6 +454,9 @@ class WeatherBackgroundView @JvmOverloads constructor(
                 }
             }
         }
+
+        splashes.clear()
+        splashSpawnAcc = 0f
 
         // droplets sliding down the "window"
         drops.clear()
@@ -405,14 +491,43 @@ class WeatherBackgroundView @JvmOverloads constructor(
         }
     }
 
+    /**
+     * Places the sun on a real sunrise-to-sunset arc (rising on the left, peaking overhead at
+     * midday, setting on the right) and the moon on the matching sunset-to-sunrise arc, using
+     * the last-fetched local times. Falls back to a fixed corner position when that data isn't
+     * available yet (e.g. before the first weather fetch completes).
+     */
+    private fun computeSunMoon(w: Float, h: Float) {
+        val dusk = scene == Scene.DUSK
+        if (sunriseMin in 0..1439 && sunsetMin in 0..1439 && nowMin in 0..1439 && sunsetMin > sunriseMin) {
+            val dayLen = (sunsetMin - sunriseMin).toFloat()
+            val dayFrac = ((nowMin - sunriseMin) / dayLen).coerceIn(0f, 1f)
+            val dayArc = sin(dayFrac * pif) // 0 at horizon, 1 at solar noon
+            sunX = w * (0.10f + 0.80f * dayFrac)
+            sunY = h * (0.80f - 0.66f * dayArc)
+
+            val nightLen = (1440 - (sunsetMin - sunriseMin)).toFloat().coerceAtLeast(60f)
+            val sinceSunset = if (nowMin >= sunsetMin) (nowMin - sunsetMin) else (1440 - sunsetMin + nowMin)
+            val nightFrac = (sinceSunset / nightLen).coerceIn(0f, 1f)
+            val nightArc = sin(nightFrac * pif)
+            moonX = w * (0.10f + 0.80f * nightFrac)
+            moonY = h * (0.72f - 0.58f * nightArc)
+        } else {
+            sunX = w * 0.78f
+            sunY = if (dusk) h * 0.30f else h * 0.15f
+            moonX = w * 0.78f
+            moonY = h * 0.14f
+        }
+    }
+
     private fun buildStatic() {
         val w = width.toFloat()
         val h = height.toFloat()
 
-        // --- sun
+        computeSunMoon(w, h)
         val dusk = scene == Scene.DUSK
-        sunX = w * 0.78f
-        sunY = if (dusk) h * 0.30f else h * 0.15f
+
+        // --- sun
         sunR = dp(34f)
         glowPaint.shader = RadialGradient(
             sunX, sunY, dp(200f),
@@ -442,9 +557,7 @@ class WeatherBackgroundView @JvmOverloads constructor(
             shafts[i].close()
         }
 
-        // --- moon (crescent)
-        moonX = w * 0.78f
-        moonY = h * 0.14f
+        // --- moon (crescent). Position already set by computeSunMoon() above.
         moonR = dp(26f)
         moonPath.reset()
         moonPath.addCircle(moonX, moonY, moonR, Path.Direction.CW)
@@ -505,12 +618,16 @@ class WeatherBackgroundView @JvmOverloads constructor(
         }
         if (!animate) return
 
-        // clouds
+        // clouds - drift direction follows the real wind direction (or a default) via c.speed's sign
         val cw0 = cloudW
         for (c in clouds) {
             c.x += c.speed * dt
             val half = (cw0 * c.scale * 0.5f) / w
-            if (c.x - half > 1f) c.x = -half - 0.02f
+            if (c.speed >= 0f) {
+                if (c.x - half > 1f) c.x = -half - 0.02f
+            } else {
+                if (c.x + half < 0f) c.x = 1f + half + 0.02f
+            }
         }
 
         // stars and shooting star
@@ -537,13 +654,14 @@ class WeatherBackgroundView @JvmOverloads constructor(
             if (b.x > 1.1f) b.x = -0.1f
         }
 
-        // rain
+        // rain - horizontal drift direction follows the real wind direction (default: leftward)
         if (rainCount > 0) {
             val slant = slant()
+            val dirSign = if (windDirX != 0f) windDirX else -1f
             for (layer in 0 until 3) {
                 for (s in rainLayers[layer]) {
                     s.y += s.speed * dt
-                    s.x -= slant * s.speed * dt * (h / w)
+                    s.x += dirSign * slant * s.speed * dt * (h / w)
                     if (s.y > 1.08f) {
                         s.y = -0.08f
                         s.x = -0.25f + Random.nextFloat() * 1.5f
@@ -551,16 +669,34 @@ class WeatherBackgroundView @JvmOverloads constructor(
                 }
             }
             for (d in drops) updateDrop(d, dt, w, h)
+
+            // ground splashes where rain meets the hill line, rate follows real intensity
+            val intensity = (rainCount / 150f).coerceIn(0.3f, 2.2f)
+            splashSpawnAcc += dt * 18f * intensity
+            while (splashSpawnAcc >= 1f) {
+                splashSpawnAcc -= 1f
+                if (splashes.size < 40) {
+                    splashes.add(Splash(Random.nextFloat(), 0f, 0.35f + Random.nextFloat() * 0.15f))
+                }
+            }
+            var k = 0
+            while (k < splashes.size) {
+                val s = splashes[k]
+                s.age += dt
+                if (s.age >= s.maxAge) splashes.removeAt(k) else k++
+            }
         }
 
-        // snow
+        // snow - same wind direction, lighter drift
         if (snowy) {
-            val drift = (windKmh / 80f) * 0.05f
+            val dirSign = if (windDirX != 0f) windDirX else -1f
+            val drift = dirSign * (windKmh / 80f) * 0.05f
             for (layer in 0 until 3) {
                 for (f in snowLayers[layer]) {
                     f.y += f.speed * dt
                     f.x += drift * dt
                     if (f.x > 1.05f) f.x = -0.05f
+                    if (f.x < -0.05f) f.x = 1.05f
                     if (f.y > 1.04f) {
                         f.y = -0.04f
                         f.x = Random.nextFloat()
@@ -709,6 +845,7 @@ class WeatherBackgroundView @JvmOverloads constructor(
         if (rainCount > 0) {
             drawRain(canvas, w, h)
             drawDrops(canvas)
+            drawSplashes(canvas, w, h)
         }
         if (snowy) drawSnow(canvas, w, h)
         if (scene == Scene.STORM) drawLightning(canvas, w, h)
@@ -888,6 +1025,19 @@ class WeatherBackgroundView @JvmOverloads constructor(
             canvas.drawCircle(d.x, d.y, d.r, dropRim)
             dropFill.alpha = al(190)
             canvas.drawCircle(d.x - d.r * 0.3f, d.y - d.r * 0.35f, d.r * 0.28f, dropFill)
+        }
+    }
+
+    private fun drawSplashes(canvas: Canvas, w: Float, h: Float) {
+        val baseY = h * 0.905f
+        for (s in splashes) {
+            val t = (s.age / s.maxAge).coerceIn(0f, 1f)
+            val r = dp(2f + 7f * t)
+            splashPaint.strokeWidth = dp(1.1f) * (1f - t * 0.6f)
+            splashPaint.alpha = al((160 * (1f - t)).toInt())
+            val cx = s.x * w
+            // flattened ellipse-ish ring: two arcs give a cheap "splash ripple" look
+            canvas.drawOval(cx - r, baseY - r * 0.35f, cx + r, baseY + r * 0.35f, splashPaint)
         }
     }
 
