@@ -54,7 +54,7 @@ class CatView @JvmOverloads constructor(
 ) : View(context, attrs, defStyleAttr) {
 
     private enum class Eyes { OPEN, SCARED, SLEEP, HAPPY }
-    private enum class Beh { NONE, YAWN, WASH, SNEEZE, EAT }
+    private enum class Beh { NONE, YAWN, WASH, SNEEZE, EAT, PLAY }
 
     private companion object {
         const val R_NONE = 0
@@ -93,80 +93,116 @@ class CatView @JvmOverloads constructor(
             "Bijli kadak rahi hai! Ghar ke andar raho 🙀",
             "Khule mein mat jao, toofan hai!",
             "Ped ke neeche mat khade hona, meow!",
-            "Mobile charge pe mat lagao, bijli ka khatra hai."
+            "Mobile charge pe mat lagao, bijli ka khatra hai.",
+            "Baap re, itni zor ki garaj! Main toh sofa ke neeche chhup gayi thi 😿",
+            "Khidki band kar do, hawa bahut tez hai.",
+            "Jaanvar bhi darr rahe honge is mausam mein, unka khayal rakhna.",
+            "Mujhe toofan bilkul pasand nahi, par tumhare paas rehke theek lagta hai 🙏"
         ),
         "rain" to listOf(
             "Chhatri saath rakho, barish aa rahi hai ☔",
             "Zameen geeli hai, phisalne se bacho!",
             "Chai aur pakode ka mausam hai 🍵",
-            "Kapde andar le lo, bheeg jayenge."
+            "Kapde andar le lo, bheeg jayenge.",
+            "Mitti ki khushboo aa rahi hai, mujhe ye bahut pasand hai 👃",
+            "Main toh bheegna bilkul nahi chahti, isiliye umbrella pehen li hai!",
+            "Mendak abhi gaane lagenge, sun lena raat ko 🐸",
+            "Barish mein bhiga hua chai-nashta aur bhi mazedaar lagta hai."
         ),
         "snow" to listOf(
             "Brrr! Garam kapde pehno ❄️",
             "Baraf gir rahi hai, dheere chalna.",
-            "Haath garam rakho, dastane pehno."
+            "Haath garam rakho, dastane pehno.",
+            "Mera paw bhi thanda ho raha hai, dekho 🥶",
+            "Baraf mein paw-prints bana sakte hain, chalo khelte hain!",
+            "Rajai mein ghus jaane ka mann kar raha hai."
         ),
         "cold" to listOf(
             "Thand hai! Sweater pehen lo 🧣",
             "Subah ki dhoop sekne ka mausam hai.",
             "Garam paani piyo, thand lag jayegi.",
-            "Alaav jala lo, par khidki thodi khuli rakhna."
+            "Alaav jala lo, par khidki thodi khuli rakhna.",
+            "Main bhi gudri mein dub jaana chahti hoon, bulao mujhe!",
+            "Thandi hawa se kaan dhak lo, varna dard hoga."
         ),
         "hot" to listOf(
             "Bahut garmi hai! Paani peete raho 💧",
             "Dopahar mein chhaanv mein raho.",
             "Sir dhak ke nikalna, loo lag sakti hai!",
-            "Chhaachh ya nimbu paani piyo 🍋"
+            "Chhaachh ya nimbu paani piyo 🍋",
+            "Main toh pankhe ke neeche hi lati hui hoon, chalo tum bhi aa jao.",
+            "Mujhe thandi tile pe lotna bahut pasand hai is mausam mein 😅",
+            "Aaj ke din zyada bhaago mat, aaram karo."
         ),
         "night" to listOf(
             "Zzz… shubh ratri 🌙",
             "Shhh, billi so rahi hai.",
-            "Subah milte hain! Zzz…"
+            "Subah milte hain! Zzz…",
+            "Tare dekho, kitne pyare lag rahe hain aaj ✨",
+            "Raat mein meri aankhein chamakti hain, dekha kabhi?",
+            "Ek aur ungli-wala khel khelein sone se pehle? Zzz…"
         ),
         "sunny" to listOf(
             "Dhoop khili hai, mausam mast hai 😎",
             "Aaj kapde sukhane ka perfect din!",
             "Khet ho ya sair, aaj sab theek hai.",
-            "Dhoop mein thodi der baithna sehat ke liye achha hai."
+            "Dhoop mein thodi der baithna sehat ke liye achha hai.",
+            "Chalo chhat pe chalte hain, dhoop sekne!",
+            "Aaj mera mood bhi dhoop jaisa khushnuma hai 😺"
         ),
         "fog" to listOf(
             "Kohra hai, gaadi dheere chalana 🌫️",
             "Kuch dikh nahi raha… meow?",
-            "Headlight on rakho, kohre mein zaroori hai."
+            "Headlight on rakho, kohre mein zaroori hai.",
+            "Mere whiskers hi bata rahe hain ki raasta kahan hai is kohre mein.",
+            "Bhoot-bangla jaisa mahaul hai aaj, thoda darr lag raha hai 👻"
         ),
         "cloudy" to listOf(
             "Badal chhaye hain, mausam suhana ☁️",
             "Dhoop-chhaanv ka khel chal raha hai.",
-            "Aasmaan dekho, kahin barish na aa jaye."
+            "Aasmaan dekho, kahin barish na aa jaye.",
+            "Aise mausam mein ek lambi neend bahut achhi lagti hai.",
+            "Badalon ki shakal dekh ke lagta hai koi hathi ja raha hai!"
         )
     )
     private val petLines = listOf(
         "Purrrr… wahi jagah! 😻", "Mrrrow, aur karo na!", "Tum sabse achhe ho ❤️",
-        "Mmm… bahut sukoon mil raha hai.", "Purr purr purr 😺"
+        "Mmm… bahut sukoon mil raha hai.", "Purr purr purr 😺",
+        "Bas yahin rokna, perfect spot hai ye!", "Aaaah, ye toh bilkul swarg jaisa hai.",
+        "Thoda aur neeche... haan, wahi! 😌", "Main pighal jaane wali hoon pyaar se."
     )
     private val loveLines = listOf(
-        "Tum meri favourite insaan ho! 💕", "Ab toh main yahin rahungi, tumhare paas."
+        "Tum meri favourite insaan ho! 💕", "Ab toh main yahin rahungi, tumhare paas.",
+        "Mujhe laga tha koi itna pyaar nahi karega jitna tum karte ho 🥰",
+        "Chalo, ek selfie lete hain hum dono ki! 📸", "Tumhare saath rehna sabse accha lagta hai."
     )
     private val noseLines = listOf(
-        "Achoo! Naak mat chhuo 🤧", "Hatchoo! Gudgudi hoti hai!", "Oye! Meri naak!"
+        "Achoo! Naak mat chhuo 🤧", "Hatchoo! Gudgudi hoti hai!", "Oye! Meri naak!",
+        "Hey, meri naak sensitive hai, pyar se! 😤", "Choo! Ab toh chheenk aa gayi."
     )
     private val earLines = listOf(
-        "Kaan mat khinch, meow!", "Meow? Kaun hai?", "Sunai deta hai, zor se mat bolo."
+        "Kaan mat khinch, meow!", "Meow? Kaun hai?", "Sunai deta hai, zor se mat bolo.",
+        "Mere kaan bahut tez hain, chupke se baat mat karna! 👂", "Hehe, gudgudi hoti hai kaan mein."
     )
     private val tailLines = listOf(
-        "Poonch par pair mat rakhna!", "Meow! Poonch meri jaan hai.", "Hilao mat, chakkar aate hain!"
+        "Poonch par pair mat rakhna!", "Meow! Poonch meri jaan hai.", "Hilao mat, chakkar aate hain!",
+        "Meri poonch se mera mood pata chalta hai, dekha? 😼", "Arey! Ye meri sabse pyari cheez hai."
     )
     private val bodyPokeLines = listOf(
-        "Meow!", "Haan boliye?", "Kya hua? Bhookh lagi hai kya?", "Mujhe bhi kuch batao 😸"
+        "Meow!", "Haan boliye?", "Kya hua? Bhookh lagi hai kya?", "Mujhe bhi kuch batao 😸",
+        "Hmm? Kya chahiye tumhe?", "Yahan hoon main, poocho kuch!"
     )
     private val annoyedLines = listOf(
-        "Bas karo yaar, ab gussa aa raha hai 😾", "Itni baar mat chhuo!", "Hmph. Main naraaz hoon."
+        "Bas karo yaar, ab gussa aa raha hai 😾", "Itni baar mat chhuo!", "Hmph. Main naraaz hoon.",
+        "Thoda space do mujhe, please! 😤", "Ab bas, warna main chali jaaungi!"
     )
     private val treatLines = listOf(
-        "Machhli! Yum yum 🐟", "Mmm, mazedaar! Shukriya.", "Aur do na, please? 🥺"
+        "Machhli! Yum yum 🐟", "Mmm, mazedaar! Shukriya.", "Aur do na, please? 🥺",
+        "Ye toh best machhli thi aaj tak ki! 😋", "Meow-meow, dil khush kar diya!"
     )
     private val fullLines = listOf(
-        "Pet bhar gaya, ab no more 😸", "Bas, ab neend aa rahi hai."
+        "Pet bhar gaya, ab no more 😸", "Bas, ab neend aa rahi hai.",
+        "Thoda aaram karne doh, khana bahut tha!"
     )
     private val facts = listOf(
         "Billi din mein 12-16 ghante sone wali hoti hai. Main toh 20!",
@@ -175,7 +211,26 @@ class CatView @JvmOverloads constructor(
         "Barish se pehle mitti ki khushboo ko petrichor kehte hain.",
         "Meri whiskers hawa ka mood bhi bata deti hain.",
         "Mujhe taaza machhli pasand hai, aur tumhe?",
-        "Koi hai? Mujhse baat karo, ya sar sehla do 🥺"
+        "Koi hai? Mujhse baat karo, ya sar sehla do 🥺",
+        "Billiyan purr karke khud ko aur tumhe dono ko shaant kar sakti hain 😺",
+        "Ek billi 100 se zyada alag awazein nikal sakti hai!",
+        "Mujhe neend mein bhi mausam ka pata chal jaata hai, kamaal hai na?",
+        "Agar main poonch lehra rahi hoon, matlab sochne wali baat hai 🤔",
+        "Kya tumhe pata tha, billiyan panch tarah ki khushboo pehchaan sakti hain?"
+    )
+
+    // ======================================================== extra chatter
+    private val boredLines = listOf(
+        "Hey! Bahut der ho gayi, mujhe bhool toh nahi gaye? 🙀",
+        "Thoda dhyan do na, bore ho rahi hoon!",
+        "Chalo khelte hain kuch, main taiyar hoon 😺",
+        "Main yahin hoon, bas tumhara intezaar kar rahi hoon."
+    )
+    private val playLines = listOf(
+        "Dekho, main kitni fast hoon! Zoom zoom! 🐾",
+        "Chalo pakdo mujhe agar himmat hai! 😹",
+        "Mera dil machal raha hai aaj, thoda nachu? 💃",
+        "Lagta hai mujhe abhi zoomies aa gaye!"
     )
 
     // ======================================================== animation
@@ -256,6 +311,13 @@ class CatView @JvmOverloads constructor(
     private class Heart(var x: Float, var y: Float, var vx: Float, var vy: Float, var life: Float, val size: Float)
 
     private val hearts = ArrayList<Heart>()
+
+    /** Floating emoji "emote" that pops up above the cat's head and fades while rising. */
+    private class Emote(val text: String, var x: Float, var y: Float, val vx: Float, var vy: Float, var life: Float, val maxLife: Float, val scale: Float)
+
+    private val emotes = ArrayList<Emote>()
+    private val emoteTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private var moodEmoteNext = 6f + Random.nextFloat() * 10f
 
     // ============================================================== colors
     private val fur = 0xFFF2A03F.toInt()
@@ -404,6 +466,7 @@ class CatView @JvmOverloads constructor(
         if (newMood != mood) {
             mood = newMood
             hopT = 0f
+            spawnEmote(moodEmote())
         }
         invalidate()
     }
@@ -559,7 +622,12 @@ class CatView @JvmOverloads constructor(
 
     private fun endPet() {
         if (petSession > 1.6f) {
-            say(if (affection > 0.85f) pick(loveLines) else pick(petLines), 3000L)
+            if (affection > 0.85f) {
+                spawnEmote("💞")
+                say(pick(loveLines), 3000L)
+            } else {
+                say(pick(petLines), 3000L)
+            }
         }
         petSession = 0f
     }
@@ -572,6 +640,7 @@ class CatView @JvmOverloads constructor(
         if (pokeCount >= 7) {
             pokeCount = 0
             annoyedT = 4f
+            spawnEmote("💢")
             say(pick(annoyedLines), 3200L)
             return
         }
@@ -579,24 +648,29 @@ class CatView @JvmOverloads constructor(
             R_NOSE -> {
                 startBeh(Beh.SNEEZE, 0.9f)
                 pupilKick = 0.35f
+                spawnEmote("🤧")
                 say(pick(noseLines), 2200L)
             }
             R_EAR -> {
                 earFlickT = 0f
+                spawnEmote("👂")
                 say(pick(earLines), 2600L)
             }
             R_TAIL -> {
                 tailFlickT = 1.1f
+                spawnEmote("😼")
                 say(pick(tailLines), 2800L)
             }
             R_HEAD -> {
                 happyT = 1.3f
                 spawnHeart(2)
+                spawnEmote("😻")
                 say(pick(petLines), 2600L)
             }
             else -> {
                 hopT = 0f
                 happyT = 1f
+                spawnEmote(if (Random.nextBoolean()) "😸" else "❓")
                 say(if (Random.nextBoolean()) pick(tips.getValue(mood)) else pick(bodyPokeLines))
             }
         }
@@ -610,12 +684,43 @@ class CatView @JvmOverloads constructor(
         }
         if (treatsGiven >= 3) {
             refuseT = 1.4f
+            spawnEmote("🙅")
             say(pick(fullLines), 3000L)
             return
         }
         treatsGiven++
         treatT = 0f
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+    }
+
+    /** Pops a big floating emoji above the head - a visual "emote" to go with a dialogue line. */
+    private fun spawnEmote(text: String, scale: Float = 1f) {
+        if (emotes.size >= 4) emotes.removeAt(0)
+        emotes.add(
+            Emote(
+                text = text,
+                x = 225f + (Random.nextFloat() - 0.5f) * 22f,
+                y = 78f,
+                vx = (Random.nextFloat() - 0.5f) * 8f,
+                vy = -(24f + Random.nextFloat() * 10f),
+                life = 1.3f,
+                maxLife = 1.3f,
+                scale = scale
+            )
+        )
+    }
+
+    /** Emote matching the current weather mood (storm -> scared, rain -> umbrella, etc.). */
+    private fun moodEmote(): String = when (mood) {
+        "storm" -> "😱"
+        "rain" -> "☔"
+        "snow" -> "❄️"
+        "cold" -> "🥶"
+        "hot" -> "🥵"
+        "night" -> "😴"
+        "sunny" -> "😎"
+        "fog" -> "🌫️"
+        else -> "☁️"
     }
 
     private fun spawnHeart(n: Int) {
@@ -646,12 +751,20 @@ class CatView @JvmOverloads constructor(
     private fun startIdleBehaviour() {
         val r = Random.nextFloat()
         when {
-            r < 0.30f -> startBeh(Beh.YAWN, 1.7f)
-            r < 0.62f -> if (!umbrella) startBeh(Beh.WASH, 2.8f) else startBeh(Beh.YAWN, 1.7f)
-            r < 0.82f -> tailFlickT = 1.0f
-            r < 0.92f && (shiver) -> {
+            r < 0.24f -> startBeh(Beh.YAWN, 1.7f)
+            r < 0.50f -> if (!umbrella) startBeh(Beh.WASH, 2.8f) else startBeh(Beh.YAWN, 1.7f)
+            r < 0.66f -> tailFlickT = 1.0f
+            r < 0.76f && shiver -> {
                 startBeh(Beh.SNEEZE, 0.9f)
+                spawnEmote("🤧")
                 say("Achoo! Thand lag gayi 🤧", 2200L)
+            }
+            r < 0.90f && !asleep && !umbrella && !shiver -> {
+                // a little burst of playfulness - the cat's own "entertainment" moment
+                startBeh(Beh.PLAY, 1.4f)
+                tailFlickT = 1.1f
+                spawnEmote(if (Random.nextBoolean()) "🤪" else "✨")
+                if (bubbleT < 0f) say(pick(playLines), 2400L)
             }
             else -> earFlickT = 0f
         }
@@ -734,6 +847,26 @@ class CatView @JvmOverloads constructor(
                 if (h.life <= 0f) iter.remove()
             }
         }
+        if (emotes.isNotEmpty()) {
+            val iter = emotes.iterator()
+            while (iter.hasNext()) {
+                val em = iter.next()
+                em.life -= dt
+                em.x += em.vx * dt
+                em.y += em.vy * dt
+                em.vy += 8f * dt
+                if (em.life <= 0f) iter.remove()
+            }
+        }
+        // ambient mood emote now and then, even without a tap - keeps the cat lively on its own
+        moodEmoteNext -= dt
+        if (moodEmoteNext <= 0f) {
+            moodEmoteNext = 16f + Random.nextFloat() * 16f
+            if (!touching && beh == Beh.NONE && !asleep) {
+                spawnEmote(moodEmote(), 0.85f)
+                if (bubbleT < 0f && Random.nextFloat() < 0.4f) say(pick(boredLines), 2600L)
+            }
+        }
 
         // treat: fish falls to the mouth, then chomping
         if (treatT >= 0f) {
@@ -745,6 +878,7 @@ class CatView @JvmOverloads constructor(
                 treatT = -1f
                 startBeh(Beh.EAT, 1.7f)
                 affection = min(1f, affection + 0.25f)
+                spawnEmote("🐟")
                 say(pick(treatLines), 3000L)
             }
         }
@@ -1036,6 +1170,10 @@ class CatView @JvmOverloads constructor(
                 behT < 0.65f -> 7f * sin((behT - 0.4f) / 0.25f * pif)
                 else -> 0f
             }
+            Beh.PLAY -> {
+                headRot += 7f * sin(behT * pif * 5f)
+                headDy -= 2f * bell(behT)
+            }
             else -> Unit
         }
         c.save()
@@ -1082,6 +1220,7 @@ class CatView @JvmOverloads constructor(
         if (treatT >= 0f) drawFish(c, fishX, fishY, sin(time * 8f) * 15f)
         if (bfActive) drawButterfly(c)
         drawHearts(c)
+        drawEmotes(c)
     }
 
     private fun stripe(c: Canvas, x0: Float, y0: Float, x1: Float, y1: Float, w: Float, bow: Float) {
@@ -1628,6 +1767,19 @@ class CatView @JvmOverloads constructor(
             path.close()
             c.drawPath(path, fill)
             c.restore()
+        }
+    }
+
+    /** Draws the floating emoji "emotes" spawned by spawnEmote() - a quick visual reaction. */
+    private fun drawEmotes(c: Canvas) {
+        if (emotes.isEmpty()) return
+        for (em in emotes) {
+            val t = 1f - (em.life / em.maxLife).coerceIn(0f, 1f)
+            val pop = if (t < 0.15f) t / 0.15f else 1f
+            val fade = if (t < 0.72f) 1f else (1f - t) / 0.28f
+            emoteTextPaint.textSize = 15f * em.scale * (0.55f + 0.45f * pop)
+            emoteTextPaint.alpha = (255 * fade).toInt().coerceIn(0, 255)
+            c.drawText(em.text, em.x, em.y, emoteTextPaint)
         }
     }
 
