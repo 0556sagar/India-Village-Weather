@@ -522,6 +522,48 @@
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toBottomOf="@id/cardDaily" />
 
+            <!-- History & facts about the selected place, from Wikipedia -->
+            <LinearLayout
+                android:id="@+id/cardWiki"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:background="@drawable/bg_panel"
+                android:orientation="vertical"
+                android:padding="16dp"
+                android:visibility="gone"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/tvPopulation">
+
+                <TextView
+                    android:id="@+id/tvWikiTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="📜 History &amp; Facts"
+                    android:textColor="#FFFFFF"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:id="@+id/tvWikiBody"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:lineSpacingMultiplier="1.15"
+                    android:textColor="#DDFFFFFF"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/tvWikiSource"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Source: Wikipedia"
+                    android:textColor="#8AB4F8"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
             <!-- Weather cat: perched on the top edge of the tiles (declared late so it draws on top) -->
             <com.example.indiavillageweather.ui.CatView
                 android:id="@+id/catView"
