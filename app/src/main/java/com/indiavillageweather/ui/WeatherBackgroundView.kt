@@ -253,9 +253,13 @@ class WeatherBackgroundView @JvmOverloads constructor(
             scene = next
             configureScene()
         } else if (width > 0 && height > 0) {
-            // Same scene: avoid resetting cloud/rain/snow fields (it would jump on every
-            // periodic refresh). The sun/moon arc is cheap and time-based, so keep it live.
-            computeSunMoon(width.toFloat(), height.toFloat())
+            // Same scene: avoid rebuilding cloud/rain/snow fields (it would jump on every
+            // periodic refresh). buildStatic() itself is cheap (gradients + hill paths, no
+            // particle lists) and must run in full here, not just computeSunMoon() - the sun's
+            // glow/disc are RadialGradients with their bright centre baked in at build time, so
+            // moving sunX/sunY alone without rebuilding them leaves the glow lit around the old
+            // position while the circle is drawn at the new one.
+            buildStatic()
         }
         invalidate()
     }
@@ -386,13 +390,20 @@ class WeatherBackgroundView @JvmOverloads constructor(
         val n = max(1, (spec[0] * countMul).toInt())
         val windMul = 1f + windKmh / 25f
         val dirSign = if (windDirX != 0f) windDirX else -1f
+        // A cloud's own half-height, as a fraction of the view, so its top edge never goes
+        // above y=0 - some scenes' yMin sits close to (or even just above) the top edge, and a
+        // tall/scaled-up cloud spawned there would otherwise get its top sliced off.
+        val viewH = height.toFloat().coerceAtLeast(1f)
         for (i in 0 until n) {
             val t = i / max(1f, n - 1f)
+            val scale = spec[1] + (spec[2] - spec[1]) * Random.nextFloat()
+            val halfHFrac = (cloudH * scale * 0.5f) / viewH
+            val y = (spec[3] + (spec[4] - spec[3]) * Random.nextFloat()).coerceAtLeast(halfHFrac + 0.01f)
             clouds.add(
                 Cloud(
                     x = -0.2f + 1.5f * ((t + Random.nextFloat() * 0.15f) % 1f),
-                    y = spec[3] + (spec[4] - spec[3]) * Random.nextFloat(),
-                    scale = spec[1] + (spec[2] - spec[1]) * Random.nextFloat(),
+                    y = y,
+                    scale = scale,
                     speed = (0.004f + Random.nextFloat() * 0.008f) * windMul * dirSign,
                     shape = Random.nextInt(3),
                     alpha = (spec[5] * alphaMul * (0.75f + 0.25f * Random.nextFloat())).toInt().coerceIn(0, 255)
