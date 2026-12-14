@@ -311,55 +311,6 @@ class CatView @JvmOverloads constructor(
     private var bfNext = 9f
     private var bfPounced = false
 
-    // ===================================================== cat tree + house
-    // The cat has a little tree-house to the left of her usual spot. At night she's tucked
-    // inside with just her head poking out of the doorway; at dawn she pops onto the top perch
-    // and climbs down to the ground; in the evening (or when scared) she climbs back up home.
-    private enum class HomeState { IN_HOUSE, EMERGING, DESCENDING, ROAMING, ASCENDING }
-    private var homeState = HomeState.IN_HOUSE
-    private var homeT = 0f
-    private var wasDayNow = true
-    private var wasStorm = false
-    private var homeInit = false
-
-    // positions are expressed as (dx, dy) offsets from the cat's normal drawn position
-    private val houseOffX = -165f
-    private val houseOffY = -58f
-    private val perchOffX = -150f
-    private val perchOffY = -18f
-
-    private var transFromX = houseOffX
-    private var transFromY = houseOffY
-    private var transToX = houseOffX
-    private var transToY = houseOffY
-    private var curOffX = houseOffX
-    private var curOffY = houseOffY
-
-    // gentle side-to-side wandering once she's down on the ground (no leg-rig, so she
-    // "scoots"/hops between spots rather than a true walk-cycle)
-    private var roamX = 0f
-    private var roamFromX = 0f
-    private var roamToX = 0f
-    private var roamT = 1f
-    private var roamDur = 2f
-    private var roamNext = 6f + Random.nextFloat() * 8f
-
-    private fun smooth(t: Float) = t * t * (3f - 2f * t)
-
-    private fun enterEmerging() {
-        homeState = HomeState.EMERGING
-        homeT = 0f
-        transFromX = houseOffX; transFromY = houseOffY
-        transToX = perchOffX; transToY = perchOffY
-    }
-
-    private fun enterAscending() {
-        homeState = HomeState.ASCENDING
-        homeT = 0f
-        transFromX = roamX; transFromY = 0f
-        transToX = houseOffX; transToY = houseOffY
-    }
-
     private var bubbleText = ""
     private var bubbleLayout: StaticLayout? = null
     private var bubbleT = -1f
@@ -522,36 +473,6 @@ class CatView @JvmOverloads constructor(
             code <= 1 -> "sunny"
             else -> "cloudy"
         }
-        if (!homeInit) {
-            // first weather update: start her wherever makes sense without animating into it
-            homeInit = true
-            wasDayNow = isDay
-            wasStorm = storm
-            if (isDay) {
-                homeState = HomeState.ROAMING
-                curOffX = 0f; curOffY = 0f; roamX = 0f
-            } else {
-                homeState = HomeState.IN_HOUSE
-                curOffX = houseOffX; curOffY = houseOffY
-            }
-        } else {
-            if (isDay && !wasDayNow && homeState == HomeState.IN_HOUSE && !storm) {
-                enterEmerging()
-            } else if (!isDay && wasDayNow &&
-                (homeState == HomeState.ROAMING || homeState == HomeState.EMERGING || homeState == HomeState.DESCENDING)
-            ) {
-                enterAscending()
-            } else if (storm && homeState == HomeState.ROAMING) {
-                // storm spooks her - she bolts home regardless of the time of day
-                enterAscending()
-            } else if (!storm && wasStorm && isDay && homeState == HomeState.IN_HOUSE) {
-                // the storm she hid from has passed and it's still daytime - come back out
-                enterEmerging()
-            }
-            wasDayNow = isDay
-            wasStorm = storm
-        }
-
         isDayNow = isDay
         asleep = !isDay && !storm && !rain
         scared = storm
@@ -866,7 +787,7 @@ class CatView @JvmOverloads constructor(
     }
 
     private fun canIdle() = !asleep && !scared && !petting && !touching && hopT < 0f &&
-        treatT < 0f && annoyedT <= 0f && beh == Beh.NONE && homeState == HomeState.ROAMING
+        treatT < 0f && annoyedT <= 0f && beh == Beh.NONE
 
     private fun startIdleBehaviour() {
         val r = Random.nextFloat()
@@ -941,69 +862,6 @@ class CatView @JvmOverloads constructor(
             }
         }
         if (tailFlickT > 0f) tailFlickT = max(0f, tailFlickT - dt)
-
-        // ---- cat-tree / house state machine
-        when (homeState) {
-            HomeState.EMERGING -> {
-                homeT += dt / 0.9f
-                val e = smooth(min(1f, homeT))
-                curOffX = transFromX + (transToX - transFromX) * e
-                curOffY = transFromY + (transToY - transFromY) * e
-                if (homeT >= 1f) {
-                    homeState = HomeState.DESCENDING
-                    homeT = 0f
-                    transFromX = perchOffX; transFromY = perchOffY
-                    transToX = 0f; transToY = 0f
-                    if (bubbleT < 0f) say(timeGreeting(), 3200L)
-                }
-            }
-            HomeState.DESCENDING -> {
-                homeT += dt / 2.0f
-                val e = smooth(min(1f, homeT))
-                val wobble = sin(homeT * pif * 5f) * 3f * (1f - e)
-                curOffX = transFromX + (transToX - transFromX) * e + wobble
-                curOffY = transFromY + (transToY - transFromY) * e
-                if (homeT >= 1f) {
-                    homeState = HomeState.ROAMING
-                    homeT = 0f
-                    curOffX = 0f; curOffY = 0f
-                    roamX = 0f; roamFromX = 0f; roamToX = 0f; roamT = 1f
-                    roamNext = 5f + Random.nextFloat() * 8f
-                }
-            }
-            HomeState.ASCENDING -> {
-                homeT += dt / 1.8f
-                val e = smooth(min(1f, homeT))
-                val wobble = sin(homeT * pif * 5f) * 3f * e * (1f - e) * 2f
-                curOffX = transFromX + (transToX - transFromX) * e + wobble
-                curOffY = transFromY + (transToY - transFromY) * e
-                if (homeT >= 1f) {
-                    homeState = HomeState.IN_HOUSE
-                    homeT = 0f
-                    curOffX = houseOffX; curOffY = houseOffY
-                }
-            }
-            HomeState.ROAMING -> {
-                if (roamT < 1f) {
-                    roamT += dt / roamDur
-                    roamX = roamFromX + (roamToX - roamFromX) * smooth(min(1f, roamT))
-                }
-                roamNext -= dt
-                if (roamNext <= 0f && canIdle()) {
-                    roamNext = 7f + Random.nextFloat() * 10f
-                    roamFromX = roamX
-                    // stay within the ground strip between the tree and her usual spot
-                    roamToX = (Random.nextFloat() * 2f - 1f) * 55f
-                    roamDur = 1.6f + Random.nextFloat() * 1.4f
-                    roamT = 0f
-                    hopT = 0f
-                    if (bubbleT < 0f && Random.nextFloat() < 0.35f) say(pick(playLines), 2000L)
-                }
-                curOffX = roamX
-                curOffY = 0f
-            }
-            HomeState.IN_HOUSE -> { /* rendered separately as just a peeking head - nothing to move */ }
-        }
         if (annoyedT > 0f) annoyedT = max(0f, annoyedT - dt)
         if (refuseT > 0f) refuseT = max(0f, refuseT - dt)
 
@@ -1115,7 +973,7 @@ class CatView @JvmOverloads constructor(
             if (bfNext <= 0f) {
                 bfNext = 14f + Random.nextFloat() * 18f
                 if (isDayNow && !asleep && !umbrella && !shiver && beh == Beh.NONE &&
-                    homeState == HomeState.ROAMING && (mood == "sunny" || mood == "cloudy")
+                    (mood == "sunny" || mood == "cloudy")
                 ) {
                     bfActive = true
                     bfT = 0f
@@ -1203,27 +1061,19 @@ class CatView @JvmOverloads constructor(
         canvas.translate(ox, oy)
         canvas.scale(s, s)
 
-        drawTreeHouse(canvas)
-
-        if (homeState == HomeState.IN_HOUSE) {
-            drawPeekingHead(canvas)
-        } else {
-            val hop = if (hopT >= 0f) -sin(hopT * pif) * 28f * (1f - 0.3f * hopT) else 0f
-            var tremble = 0f
-            if (animate) {
-                if (scared) tremble += sin(time * 58f) * 1.3f
-                if (shiver && !asleep) tremble += sin(time * 47f) * 0.45f
-                if (petting) tremble += sin(time * 36f) * 0.3f
-            }
-            // gentle rhythmic press while "making biscuits" - a real paw-kneading comfort habit
-            val kneadPulse = if (beh == Beh.KNEAD) (0.5f + 0.5f * sin(behT * pif * 6f)) * 2f else 0f
-            // a tiny walking bob while she's scooting between roam spots
-            val roamBob = if (roamT < 1f && homeState == HomeState.ROAMING) abs(sin(time * 10f)) * 1.6f else 0f
-            canvas.save()
-            canvas.translate(-4f + tremble + curOffX, hop + kneadPulse + curOffY - roamBob)
-            drawCat(canvas)
-            canvas.restore()
+        val hop = if (hopT >= 0f) -sin(hopT * pif) * 28f * (1f - 0.3f * hopT) else 0f
+        var tremble = 0f
+        if (animate) {
+            if (scared) tremble += sin(time * 58f) * 1.3f
+            if (shiver && !asleep) tremble += sin(time * 47f) * 0.45f
+            if (petting) tremble += sin(time * 36f) * 0.3f
         }
+        // gentle rhythmic press while "making biscuits" - a real paw-kneading comfort habit
+        val kneadPulse = if (beh == Beh.KNEAD) (0.5f + 0.5f * sin(behT * pif * 6f)) * 2f else 0f
+        canvas.save()
+        canvas.translate(-4f + tremble, hop + kneadPulse)
+        drawCat(canvas)
+        canvas.restore()
 
         if (bubbleT >= 0f) drawBubble(canvas, s, ox, oy)
 
@@ -1464,69 +1314,6 @@ class CatView @JvmOverloads constructor(
         path.quadTo(mx - nx * w * 0.35f, my - ny * w * 0.35f, x0 - nx * w * 0.5f, y0 - ny * w * 0.5f)
         path.close()
         c.drawPath(path, fill)
-    }
-
-    // =========================================================== tree house
-
-    /** The little scratching-post tree + den to the left of her usual ground spot. */
-    private fun drawTreeHouse(c: Canvas) {
-        val trunkX = 62f
-
-        // small ground shadow at the base, matching the main one's style
-        c.save()
-        c.scale(1f, 0.14f, trunkX, 198f)
-        fill.shader = null
-        fill.color = 0x40000000
-        c.drawCircle(trunkX, 198f, 30f, fill)
-        c.restore()
-
-        // trunk (sisal-wrapped post look: solid post + a few wrap rings)
-        fill.color = 0xFF9C6A3E.toInt()
-        path.reset()
-        path.moveTo(trunkX - 8f, 198f)
-        path.lineTo(trunkX - 6f, 58f)
-        path.lineTo(trunkX + 6f, 58f)
-        path.lineTo(trunkX + 8f, 198f)
-        path.close()
-        c.drawPath(path, fill)
-        stroke.color = 0x33000000
-        stroke.strokeWidth = 2f
-        for (ry in 70..190 step 14) c.drawLine(trunkX - 7f, ry.toFloat(), trunkX + 7f, ry.toFloat() + 2f, stroke)
-
-        // top perch platform (carpeted disk, where she lands when emerging)
-        fill.color = 0xFFD8B48C.toInt()
-        c.drawOval(rect.apply { set(trunkX - 30f, 68f, trunkX + 30f, 84f) }, fill)
-        stroke.color = 0xFFB08D62.toInt()
-        stroke.strokeWidth = 2f
-        c.drawOval(rect.apply { set(trunkX - 30f, 68f, trunkX + 30f, 84f) }, stroke)
-
-        // house roof (triangular)
-        fill.color = 0xFFB5651D.toInt()
-        path.reset()
-        path.moveTo(trunkX - 38f, 40f)
-        path.lineTo(trunkX, 10f)
-        path.lineTo(trunkX + 38f, 40f)
-        path.close()
-        c.drawPath(path, fill)
-
-        // house walls
-        fill.color = 0xFFE8C9A0.toInt()
-        c.drawRoundRect(rect.apply { set(trunkX - 34f, 38f, trunkX + 34f, 72f) }, 6f, 6f, fill)
-
-        // circular doorway (dark inside) - this is where the peeking head sits at night
-        fill.color = 0xFF3A2414.toInt()
-        c.drawCircle(trunkX, 50f, 21f, fill)
-        stroke.color = 0xFF6B4420.toInt()
-        stroke.strokeWidth = 3f
-        c.drawCircle(trunkX, 50f, 21f, stroke)
-    }
-
-    /** At night she's tucked inside the house - only her head shows through the doorway. */
-    private fun drawPeekingHead(c: Canvas) {
-        c.save()
-        c.translate(houseOffX, houseOffY)
-        drawHead(c)
-        c.restore()
     }
 
     // ================================================================ head
