@@ -72,6 +72,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var layoutHourlyContainer: LinearLayout
     private lateinit var layoutDailyContainer: LinearLayout
     private lateinit var tvPopulation: TextView
+    private lateinit var cardWiki: View
+    private lateinit var tvWikiTitle: TextView
+    private lateinit var tvWikiBody: TextView
+    private lateinit var tvWikiSource: TextView
     private lateinit var progressBar: ProgressBar
     private lateinit var weatherBackgroundView: WeatherBackgroundView
     private lateinit var catView: CatView
@@ -176,6 +180,10 @@ class MainActivity : AppCompatActivity() {
         layoutHourlyContainer = findViewById(R.id.layoutHourlyContainer)
         layoutDailyContainer = findViewById(R.id.layoutDailyContainer)
         tvPopulation = findViewById(R.id.tvPopulation)
+        cardWiki = findViewById(R.id.cardWiki)
+        tvWikiTitle = findViewById(R.id.tvWikiTitle)
+        tvWikiBody = findViewById(R.id.tvWikiBody)
+        tvWikiSource = findViewById(R.id.tvWikiSource)
         progressBar = findViewById(R.id.progressBar)
         weatherBackgroundView = findViewById(R.id.weatherBackgroundView)
         catView = findViewById(R.id.catView)
@@ -411,6 +419,43 @@ class MainActivity : AppCompatActivity() {
         progressBar.visibility = View.VISIBLE
         val id = ++requestSeq
         executor.execute { fetchWeatherData(place, id) }
+        cardWiki.visibility = View.GONE
+        executor.execute { fetchWikiInfo(place, id) }
+    }
+
+    /** History/facts for the selected place from Wikipedia - best-effort, never blocks weather. */
+    private fun fetchWikiInfo(place: Place, id: Int) {
+        val summary = try {
+            GeoResolver.wikiSummary(place, hindi)
+        } catch (e: Exception) {
+            Log.e("MainActivity", "Wiki fetch error", e)
+            null
+        }
+        mainHandler.post {
+            if (id != requestSeq) return@post // a newer place replaced this one
+            if (summary == null) {
+                cardWiki.visibility = View.GONE
+                return@post
+            }
+            tvWikiTitle.text = t("📜 History & Facts: ", "📜 इतिहास व तथ्य: ") + summary.title
+            tvWikiBody.text = summary.extract
+            tvWikiSource.text = if (summary.isEnglishFallback && hindi) {
+                t("Source: Wikipedia (English - not yet on Hindi Wikipedia)", "स्रोत: विकिपीडिया (अंग्रेज़ी - हिन्दी विकिपीडिया पर उपलब्ध नहीं)")
+            } else {
+                t("Source: Wikipedia", "स्रोत: विकिपीडिया")
+            }
+            tvWikiSource.setOnClickListener {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(summary.pageUrl)))
+                } catch (e: Exception) {
+                    Log.e("MainActivity", "Could not open Wikipedia link", e)
+                }
+            }
+            cardWiki.visibility = View.VISIBLE
+            cardWiki.alpha = 0f
+            cardWiki.translationY = 24f * resources.displayMetrics.density
+            cardWiki.animate().alpha(1f).translationY(0f).setDuration(380L).start()
+        }
     }
 
     private fun showPlace(p: Place) {
@@ -592,6 +637,8 @@ class MainActivity : AppCompatActivity() {
         tvFarmTitle.text = t("🌾 Farm advice", "🌾 किसान सलाह")
         showPopulation()
         updateFavButton()
+        // the Wikipedia article itself differs by language, so re-fetch for the new one
+        currentPlace?.let { p -> executor.execute { fetchWikiInfo(p, requestSeq) } }
     }
 
     // Runs on the background executor thread (blocking network calls).
@@ -1007,6 +1054,8 @@ class MainActivity : AppCompatActivity() {
     /** One orchestrated reveal on first load: panels rise in sequence. */
     private fun playEntrance() {
         val order = listOf<View>(tvTemp, tvCondition, tvTempRange, gridDetails, cardFarm, cardHourly, cardDaily, tvPopulation)
+        // cardWiki isn't included here - it fetches asynchronously and plays its own
+        // fade/rise-in once the Wikipedia summary actually arrives (see fetchWikiInfo)
         val rise = 36 * resources.displayMetrics.density
         order.forEachIndexed { i, v ->
             v.alpha = 0f

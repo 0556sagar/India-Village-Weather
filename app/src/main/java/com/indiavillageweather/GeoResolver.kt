@@ -303,6 +303,82 @@ object GeoResolver {
         return best
     }
 
+    // ------------------------------------------------------------------ wikipedia
+
+    /** A short Wikipedia summary for a place - history/facts shown once a place is selected. */
+    data class WikiSummary(
+        val title: String,
+        val extract: String,
+        val pageUrl: String,
+        val isEnglishFallback: Boolean
+    )
+
+    private fun wikiHttp(url: String): String {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.requestMethod = "GET"
+        c.connectTimeout = 8000
+        c.readTimeout = 8000
+        c.setRequestProperty("User-Agent", UA)
+        c.setRequestProperty("Accept", "application/json")
+        try {
+            if (c.responseCode != HttpURLConnection.HTTP_OK) throw Exception("HTTP ${c.responseCode}")
+            return c.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    /** Wikipedia's opensearch: best-matching article title for a free-text query, or null. */
+    private fun wikiBestTitle(host: String, query: String): String? = try {
+        val url = "https://$host/w/api.php?action=opensearch&format=json&limit=1&namespace=0&search=${enc(query)}"
+        val titles = JSONArray(wikiHttp(url)).optJSONArray(1)
+        if (titles != null && titles.length() > 0) titles.optString(0).takeIf { it.isNotBlank() } else null
+    } catch (e: Exception) {
+        Log.e(TAG, "Wiki opensearch error", e)
+        null
+    }
+
+    /** The REST summary (intro extract) for an exact article title, or null if there isn't one. */
+    private fun wikiSummaryFor(host: String, title: String): WikiSummary? = try {
+        val url = "https://$host/api/rest_v1/page/summary/${enc(title)}"
+        val o = JSONObject(wikiHttp(url))
+        if (o.optString("type") == "disambiguation") null else {
+            val extract = o.optString("extract").takeIf { it.isNotBlank() }
+            if (extract == null) null else {
+                val pageUrl = o.optJSONObject("content_urls")?.optJSONObject("desktop")?.optString("page")
+                    ?: "https://$host/wiki/${enc(title)}"
+                WikiSummary(o.optString("title", title), extract, pageUrl, host == "en.wikipedia.org")
+            }
+        }
+    } catch (e: Exception) {
+        null // typically a 404 - no article under this exact title, not a real error
+    }
+
+    /**
+     * History/facts for a place, Wikipedia-sourced. Tries, in order: the place name qualified
+     * with its state (best disambiguation for small villages), then the bare name, in the
+     * requested language - and if Hindi Wikipedia has nothing (common for small villages),
+     * falls back to English, which has far wider coverage.
+     */
+    fun wikiSummary(place: Place, hindi: Boolean): WikiSummary? {
+        val stateQualifier = place.hierarchy.split(",").map { it.trim() }
+            .lastOrNull { it.isNotBlank() && !it.equals("India", ignoreCase = true) && !it.equals(place.name, ignoreCase = true) }
+        val qualified = if (stateQualifier != null) "${place.name}, $stateQualifier" else place.name
+
+        fun tryHost(host: String): WikiSummary? {
+            wikiBestTitle(host, qualified)?.let { t -> wikiSummaryFor(host, t)?.let { return it } }
+            if (qualified != place.name) {
+                wikiBestTitle(host, place.name)?.let { t -> wikiSummaryFor(host, t)?.let { return it } }
+            }
+            return null
+        }
+
+        val host = if (hindi) "hi.wikipedia.org" else "en.wikipedia.org"
+        tryHost(host)?.let { return it }
+        if (hindi) tryHost("en.wikipedia.org")?.let { return it }
+        return null
+    }
+
     private fun bigDataCloud(lat: Double, lon: Double, hindi: Boolean): Bdc? {
         val url = "https://api.bigdatacloud.net/data/reverse-geocode-client" +
                 "?latitude=${f(lat)}&longitude=${f(lon)}&localityLanguage=${if (hindi) "hi" else "en"}"
