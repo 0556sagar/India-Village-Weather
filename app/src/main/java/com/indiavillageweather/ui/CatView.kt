@@ -1075,6 +1075,12 @@ class CatView @JvmOverloads constructor(
         drawCat(canvas)
         canvas.restore()
 
+        // close the outer translate(ox,oy)/scale(s,s) from above - drawBubble does its own
+        // (ox, oy, s) math and expects to draw in the view's raw pixel space, not a second
+        // time through this transform. Leaving it open was compounding the two, which is
+        // exactly what put the speech bubble in the wrong place.
+        canvas.restore()
+
         if (bubbleT >= 0f) drawBubble(canvas, s, ox, oy)
 
         if (animate && isShown && windowVisibility == VISIBLE) postInvalidateOnAnimation()
