@@ -30,10 +30,20 @@ jobs:
           gradle-version: '8.5'
 
       - name: Build Debug APK
-        run: gradle assembleDebug --stacktrace
+        uses: nick-fields/retry@v3
+        with:
+          timeout_minutes: 15
+          max_attempts: 3
+          retry_wait_seconds: 45
+          command: gradle assembleDebug --stacktrace
 
       - name: Build Release APK
-        run: gradle assembleRelease --stacktrace
+        uses: nick-fields/retry@v3
+        with:
+          timeout_minutes: 15
+          max_attempts: 3
+          retry_wait_seconds: 45
+          command: gradle assembleRelease --stacktrace
 
       - name: Set Auto Version
         id: version
