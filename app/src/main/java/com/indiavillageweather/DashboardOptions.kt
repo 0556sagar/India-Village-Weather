@@ -16,7 +16,11 @@ object DashboardOptions {
         DashboardTheme("coral", "Coral", "#BE123C", "#FDA4AF"),
         DashboardTheme("arctic", "Arctic", "#0369A1", "#BAE6FD"),
         DashboardTheme("saffron", "Saffron", "#B45309", "#FDE68A"),
-        DashboardTheme("rose", "Rose", "#9D174D", "#FBCFE8")
+        DashboardTheme("rose", "Rose", "#9D174D", "#FBCFE8"),
+        DashboardTheme("volcano", "Volcano", "#7F1D1D", "#FB923C"),
+        DashboardTheme("meadow", "Meadow", "#365314", "#BEF264"),
+        DashboardTheme("twilight", "Twilight", "#4338CA", "#F0ABFC"),
+        DashboardTheme("peacock", "Peacock", "#115E59", "#A5F3FC")
     )
     val languages = listOf(
         LanguageOption("en", "English"), LanguageOption("hi", "हिन्दी"),
