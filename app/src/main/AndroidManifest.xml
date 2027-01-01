@@ -28,6 +28,10 @@
             android:name=".FeatureHubActivity"
             android:exported="false"
             android:theme="@style/Theme.IndiaVillageWeather" />
+        <activity
+            android:name=".DashboardSettingsActivity"
+            android:exported="false"
+            android:theme="@style/Theme.IndiaVillageWeather" />
         <receiver
             android:name=".VillageWeatherWidget"
             android:exported="true">
