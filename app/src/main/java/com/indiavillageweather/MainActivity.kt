@@ -94,6 +94,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnShare: TextView
     private lateinit var btnRefresh: TextView
     private lateinit var btnLang: TextView
+    private lateinit var btnMore: TextView
     private lateinit var tvStatus: TextView
     private lateinit var tvRainSoon: TextView
     private lateinit var cardFarm: View
@@ -196,6 +197,7 @@ class MainActivity : AppCompatActivity() {
         btnShare = findViewById(R.id.btnShare)
         btnRefresh = findViewById(R.id.btnRefresh)
         btnLang = findViewById(R.id.btnLang)
+        btnMore = findViewById(R.id.btnMore)
         tvStatus = findViewById(R.id.tvStatus)
         tvRainSoon = findViewById(R.id.tvRainSoon)
         cardFarm = findViewById(R.id.cardFarm)
@@ -212,6 +214,18 @@ class MainActivity : AppCompatActivity() {
         btnFavorite.setOnClickListener { toggleFavorite() }
         btnShare.setOnClickListener { shareWeather() }
         btnRefresh.setOnClickListener { refresh() }
+        btnMore.setOnClickListener {
+            val place = currentPlace
+            if (place == null) {
+                Toast.makeText(this, t("Choose a village first.", "पहले गाँव चुनें।"), Toast.LENGTH_SHORT).show()
+            } else {
+                startActivity(Intent(this, FeatureHubActivity::class.java).apply {
+                    putExtra(FeatureHubActivity.EXTRA_NAME, place.name)
+                    putExtra(FeatureHubActivity.EXTRA_LAT, place.lat)
+                    putExtra(FeatureHubActivity.EXTRA_LON, place.lon)
+                })
+            }
+        }
         btnLang.setOnClickListener {
             hindi = !hindi
             store.hindi = hindi
@@ -372,6 +386,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         stopLocationUpdates()
+        mainHandler.removeCallbacksAndMessages(null)
+        executor.shutdownNow()
         super.onDestroy()
     }
 
@@ -632,8 +648,9 @@ class MainActivity : AppCompatActivity() {
         btnShare.text = t("↗ Share", "↗ शेयर")
         btnRefresh.text = t("⟳ Refresh", "⟳ रिफ्रेश")
         btnLang.text = if (hindi) "English" else "हिन्दी"
+        btnMore.text = t("More", "और")
         tvHourlyTitle.text = t("Next 24 hours", "अगले 24 घंटे")
-        tvDailyTitle.text = t("Next 7 days", "अगले 7 दिन")
+        tvDailyTitle.text = t("Next 16 days", "अगले 16 दिन")
         tvFarmTitle.text = t("🌾 Farm advice", "🌾 किसान सलाह")
         showPopulation()
         updateFavButton()
@@ -650,7 +667,7 @@ class MainActivity : AppCompatActivity() {
                     "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m,wind_direction_10m,cloud_cover,precipitation" +
                     "&hourly=temperature_2m,weather_code,precipitation_probability,wind_speed_10m,soil_moisture_0_to_1cm" +
                     "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,et0_fao_evapotranspiration" +
-                    "&timezone=auto&forecast_days=7"
+                    "&timezone=auto&forecast_days=16"
             val forecastJson = httpGet(forecastUrl)
 
             // Air quality is optional: don't fail the whole screen if it errors
@@ -667,6 +684,7 @@ class MainActivity : AppCompatActivity() {
 
             val ui = parseWeather(forecastJson, aqi)
             store.saveForecast(place, forecastJson, aqi)
+            VillageWeatherWidget.refresh(this)
 
             mainHandler.post {
                 if (id != requestSeq) return@post // a newer request replaced this one
