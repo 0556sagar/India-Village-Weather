@@ -43,6 +43,9 @@ class FeatureHubActivity : AppCompatActivity() {
         addText("Village Weather Plus", 26f, true, Color.WHITE)
         addText(placeName, 15f, false, 0xFFB7C8D9.toInt())
         addText("Free tools • No account • Public data may be delayed", 12f, false, 0xFF8FA7BC.toInt())
+        addAction("🎨  Personalize dashboard", "12 colour themes, appearance, language and home cards") {
+            startActivity(Intent(this, DashboardSettingsActivity::class.java))
+        }
         addAction("🌧  Live rain radar", "Open RainViewer radar around this location") {
             openUrl("https://www.rainviewer.com/weather-radar-map-live.html?loc=$latitude,$longitude,8")
         }
