@@ -10,4 +10,124 @@
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:enforceNavigationBarContrast">false</item>
     </style>
+
+    <style name="Theme.IndiaVillageWeather.Aurora" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorPrimary">#4F46E5</item>
+        <item name="colorPrimaryDark">#22D3EE</item>
+        <item name="colorAccent">#A78BFA</item>
+        <item name="android:windowBackground">#0B1726</item>
+        <item name="android:statusBarColor">#0B1726</item>
+        <item name="android:navigationBarColor">#0B1726</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.IndiaVillageWeather.Monsoon" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorPrimary">#0F766E</item>
+        <item name="colorPrimaryDark">#38BDF8</item>
+        <item name="colorAccent">#5EEAD4</item>
+        <item name="android:windowBackground">#0B1726</item>
+        <item name="android:statusBarColor">#0B1726</item>
+        <item name="android:navigationBarColor">#0B1726</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.IndiaVillageWeather.Sunrise" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorPrimary">#C2410C</item>
+        <item name="colorPrimaryDark">#F59E0B</item>
+        <item name="colorAccent">#FDBA74</item>
+        <item name="android:windowBackground">#0B1726</item>
+        <item name="android:statusBarColor">#0B1726</item>
+        <item name="android:navigationBarColor">#0B1726</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.IndiaVillageWeather.Desert" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorPrimary">#92400E</item>
+        <item name="colorPrimaryDark">#D97706</item>
+        <item name="colorAccent">#FCD34D</item>
+        <item name="android:windowBackground">#0B1726</item>
+        <item name="android:statusBarColor">#0B1726</item>
+        <item name="android:navigationBarColor">#0B1726</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.IndiaVillageWeather.Ocean" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorPrimary">#075985</item>
+        <item name="colorPrimaryDark">#0EA5E9</item>
+        <item name="colorAccent">#7DD3FC</item>
+        <item name="android:windowBackground">#0B1726</item>
+        <item name="android:statusBarColor">#0B1726</item>
+        <item name="android:navigationBarColor">#0B1726</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.IndiaVillageWeather.Forest" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorPrimary">#166534</item>
+        <item name="colorPrimaryDark">#22C55E</item>
+        <item name="colorAccent">#86EFAC</item>
+        <item name="android:windowBackground">#0B1726</item>
+        <item name="android:statusBarColor">#0B1726</item>
+        <item name="android:navigationBarColor">#0B1726</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.IndiaVillageWeather.Lavender" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorPrimary">#6D28D9</item>
+        <item name="colorPrimaryDark">#A78BFA</item>
+        <item name="colorAccent">#DDD6FE</item>
+        <item name="android:windowBackground">#0B1726</item>
+        <item name="android:statusBarColor">#0B1726</item>
+        <item name="android:navigationBarColor">#0B1726</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.IndiaVillageWeather.Midnight" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorPrimary">#334155</item>
+        <item name="colorPrimaryDark">#64748B</item>
+        <item name="colorAccent">#CBD5E1</item>
+        <item name="android:windowBackground">#0B1726</item>
+        <item name="android:statusBarColor">#0B1726</item>
+        <item name="android:navigationBarColor">#0B1726</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.IndiaVillageWeather.Coral" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorPrimary">#BE123C</item>
+        <item name="colorPrimaryDark">#FB7185</item>
+        <item name="colorAccent">#FDA4AF</item>
+        <item name="android:windowBackground">#0B1726</item>
+        <item name="android:statusBarColor">#0B1726</item>
+        <item name="android:navigationBarColor">#0B1726</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.IndiaVillageWeather.Arctic" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorPrimary">#0369A1</item>
+        <item name="colorPrimaryDark">#67E8F9</item>
+        <item name="colorAccent">#BAE6FD</item>
+        <item name="android:windowBackground">#0B1726</item>
+        <item name="android:statusBarColor">#0B1726</item>
+        <item name="android:navigationBarColor">#0B1726</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.IndiaVillageWeather.Saffron" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorPrimary">#B45309</item>
+        <item name="colorPrimaryDark">#F59E0B</item>
+        <item name="colorAccent">#FDE68A</item>
+        <item name="android:windowBackground">#0B1726</item>
+        <item name="android:statusBarColor">#0B1726</item>
+        <item name="android:navigationBarColor">#0B1726</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.IndiaVillageWeather.Rose" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorPrimary">#9D174D</item>
+        <item name="colorPrimaryDark">#EC4899</item>
+        <item name="colorAccent">#FBCFE8</item>
+        <item name="android:windowBackground">#0B1726</item>
+        <item name="android:statusBarColor">#0B1726</item>
+        <item name="android:navigationBarColor">#0B1726</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
 </resources>
