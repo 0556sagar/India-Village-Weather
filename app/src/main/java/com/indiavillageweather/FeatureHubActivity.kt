@@ -75,7 +75,7 @@ class FeatureHubActivity : AppCompatActivity() {
         addAction("🧺  Mandi prices", "Open official e-NAM platform") { openUrl("https://www.enam.gov.in/web/") }
         addAction("🇮🇳  Farmer schemes", "Open official PM-KISAN information") { openUrl("https://pmkisan.gov.in/") }
         addText("Data & safety", 17f, true, Color.WHITE)
-        addText("Radar and map open public websites. Historical data is best-effort and requires internet. Community reports are shared through Android's share sheet; this app does not upload them to a server.", 13f, false, 0xFFD0DCE7.toInt())
+        addText("Radar, satellite, mandi and scheme links open external services. Forecast, AQI and archive data use free public APIs. Nearby services use OpenStreetMap and may be incomplete. Solar output is approximate. Community reports are shared only when you choose. Risk signals are informational, not official IMD warnings.", 13f, false, 0xFFD0DCE7.toInt())
     }
 
     private fun addText(value: String, size: Float, bold: Boolean, color: Int) {
