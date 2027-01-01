@@ -189,6 +189,25 @@
                     android:textColor="#FFFFFF"
                     android:textSize="12.5sp" />
 
+                <TextView
+                    android:id="@+id/btnMore"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_chip"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:foreground="?android:attr/selectableItemBackground"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:paddingStart="4dp"
+                    android:paddingTop="9dp"
+                    android:paddingEnd="4dp"
+                    android:paddingBottom="9dp"
+                    android:text="More"
+                    android:textColor="#FFFFFF"
+                    android:textSize="11sp" />
+
             </LinearLayout>
 
             <TextView
