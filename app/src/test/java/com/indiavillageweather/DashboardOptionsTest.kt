@@ -5,8 +5,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DashboardOptionsTest {
-    @Test fun exposesAtLeastTwelveUniqueThemes() {
-        assertTrue(DashboardOptions.themes.size >= 12)
+    @Test fun exposesAtLeastSixteenUniqueThemes() {
+        assertTrue(DashboardOptions.themes.size >= 16)
         assertEquals(DashboardOptions.themes.size, DashboardOptions.themes.map { it.id }.toSet().size)
     }
 
