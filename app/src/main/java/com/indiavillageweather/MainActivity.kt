@@ -118,11 +118,36 @@ class MainActivity : AppCompatActivity() {
     private val CHANNEL_ID = "village_weather_alerts"
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val preferences = getSharedPreferences("village_weather", MODE_PRIVATE)
+        val appearance = preferences.getString("appearance_mode", "auto") ?: "auto"
+        androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(
+            when (appearance) {
+                "light" -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO
+                "dark" -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES
+                else -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+            }
+        )
+        val selected = preferences.getString("ui_theme", "aurora") ?: "aurora"
+        setTheme(when (selected) {
+            "monsoon" -> R.style.Theme_IndiaVillageWeather_Monsoon
+            "sunrise" -> R.style.Theme_IndiaVillageWeather_Sunrise
+            "desert" -> R.style.Theme_IndiaVillageWeather_Desert
+            "ocean" -> R.style.Theme_IndiaVillageWeather_Ocean
+            "forest" -> R.style.Theme_IndiaVillageWeather_Forest
+            "lavender" -> R.style.Theme_IndiaVillageWeather_Lavender
+            "midnight" -> R.style.Theme_IndiaVillageWeather_Midnight
+            "coral" -> R.style.Theme_IndiaVillageWeather_Coral
+            "arctic" -> R.style.Theme_IndiaVillageWeather_Arctic
+            "saffron" -> R.style.Theme_IndiaVillageWeather_Saffron
+            "rose" -> R.style.Theme_IndiaVillageWeather_Rose
+            else -> R.style.Theme_IndiaVillageWeather_Aurora
+        })
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         setupEdgeToEdge()
 
         initViews()
+        applyDashboardPreferences()
         store = WeatherStore(this)
         hindi = store.hindi
         applyLanguage()
@@ -139,10 +164,22 @@ class MainActivity : AppCompatActivity() {
     // Android 15 forces edge-to-edge; draw the sky behind the bars and pad the content instead.
     override fun onResume() {
         super.onResume()
+        if (::cardHourly.isInitialized) applyDashboardPreferences()
         val p = currentPlace
         if (p != null && lastFetchMs > 0 && System.currentTimeMillis() - lastFetchMs > 20 * 60 * 1000L) {
             loadPlace(p)
         }
+    }
+
+    /** Keep the home screen aligned with the user's locally saved card preferences. */
+    private fun applyDashboardPreferences() {
+        if (!::cardHourly.isInitialized) return
+        val p = getSharedPreferences("village_weather", MODE_PRIVATE)
+        cardHourly.visibility = if (p.getBoolean("home_hourly", true)) View.VISIBLE else View.GONE
+        cardDaily.visibility = if (p.getBoolean("home_daily", true)) View.VISIBLE else View.GONE
+        cardFarm.visibility = if (p.getBoolean("home_farm", true)) View.VISIBLE else View.GONE
+        gridDetails.visibility = if (p.getBoolean("home_details", true)) View.VISIBLE else View.GONE
+        if (!p.getBoolean("home_facts", true)) cardWiki.visibility = View.GONE
     }
 
     private fun setupEdgeToEdge() {
@@ -229,6 +266,8 @@ class MainActivity : AppCompatActivity() {
         btnLang.setOnClickListener {
             hindi = !hindi
             store.hindi = hindi
+            getSharedPreferences("village_weather", MODE_PRIVATE).edit()
+                .putString("language_code", if (hindi) "hi" else "en").apply()
             applyLanguage()
             renderFavorites()
             lastUi?.let { bindWeather(it, lastSavedAt, lastStatus, silent = true) }
@@ -467,7 +506,7 @@ class MainActivity : AppCompatActivity() {
                     Log.e("MainActivity", "Could not open Wikipedia link", e)
                 }
             }
-            cardWiki.visibility = View.VISIBLE
+            cardWiki.visibility = if (getSharedPreferences("village_weather", MODE_PRIVATE).getBoolean("home_facts", true)) View.VISIBLE else View.GONE
             cardWiki.alpha = 0f
             cardWiki.translationY = 24f * resources.displayMetrics.density
             cardWiki.animate().alpha(1f).translationY(0f).setDuration(380L).start()
