@@ -54,7 +54,7 @@ class DashboardSettingsActivity : AppCompatActivity() {
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
 
-        addSection("01  •  Colour themes", "12 distinct accent palettes")
+        addSection("01  •  Colour themes", "16 distinct accent palettes")
         DashboardOptions.themes.chunked(2).forEach { pair ->
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             pair.forEach { theme ->
