@@ -69,3 +69,23 @@ The repository features an automated GitHub Actions CI/CD pipeline defined in `.
    - Sync Gradle project files (`./gradlew sync`).
    - Build debug APK: `./gradlew assembleDebug`
    - Run on an Android emulator or connected device (API 29+).
+
+
+## Dashboard personalization (2027)
+
+- 12 selectable accent palettes: Aurora, Monsoon, Sunrise, Desert, Ocean, Forest, Lavender, Midnight, Coral, Arctic, Saffron and Rose.
+- Auto / Light / Dark appearance preference (Auto follows Android system appearance).
+- Preferred-language selector for English, Hindi, Hinglish, Punjabi, Gujarati, Urdu, Rajasthani, Marathi, Bengali, Telugu and Tamil. The current main-dashboard translations are English and Hindi; additional choices are saved as preferences for future translation packs and are not yet fully translated.
+- Show/hide controls for live condition tiles, hourly forecast, 16-day forecast, farm advice and village facts.
+- Settings are stored locally; no account, paid backend or API key is required.
+
+## Release signing and CI
+
+The Actions workflow runs unit tests, Android lint, debug build and release build. Configure these repository Actions secrets to produce an installable, privately signed release APK:
+
+- `ANDROID_KEYSTORE_BASE64`: base64-encoded JKS/PKCS12 keystore
+- `ANDROID_KEYSTORE_PASSWORD`
+- `ANDROID_KEY_ALIAS`
+- `ANDROID_KEY_PASSWORD`
+
+If signing secrets are absent, the workflow labels the release APK as unsigned and still publishes a signed debug APK for testing. Never commit keystore files or passwords to the repository.
