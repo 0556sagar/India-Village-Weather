@@ -142,6 +142,10 @@ class MainActivity : AppCompatActivity() {
             "arctic" -> R.style.Theme_IndiaVillageWeather_Arctic
             "saffron" -> R.style.Theme_IndiaVillageWeather_Saffron
             "rose" -> R.style.Theme_IndiaVillageWeather_Rose
+            "volcano" -> R.style.Theme_IndiaVillageWeather_Volcano
+            "meadow" -> R.style.Theme_IndiaVillageWeather_Meadow
+            "twilight" -> R.style.Theme_IndiaVillageWeather_Twilight
+            "peacock" -> R.style.Theme_IndiaVillageWeather_Peacock
             else -> R.style.Theme_IndiaVillageWeather_Aurora
         })
         super.onCreate(savedInstanceState)
