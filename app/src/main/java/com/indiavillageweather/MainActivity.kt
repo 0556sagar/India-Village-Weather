@@ -104,6 +104,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvDailyTitle: TextView
 
     private var hindi = false
+    private var activeTheme = "aurora"
     private var currentPlace: Place? = null
     private var lastUi: WeatherUi? = null
     private var lastSavedAt = 0L
@@ -128,6 +129,7 @@ class MainActivity : AppCompatActivity() {
             }
         )
         val selected = preferences.getString("ui_theme", "aurora") ?: "aurora"
+        activeTheme = selected
         setTheme(when (selected) {
             "monsoon" -> R.style.Theme_IndiaVillageWeather_Monsoon
             "sunrise" -> R.style.Theme_IndiaVillageWeather_Sunrise
@@ -164,6 +166,20 @@ class MainActivity : AppCompatActivity() {
     // Android 15 forces edge-to-edge; draw the sky behind the bars and pad the content instead.
     override fun onResume() {
         super.onResume()
+        val preferences = getSharedPreferences("village_weather", MODE_PRIVATE)
+        val selectedTheme = preferences.getString("ui_theme", "aurora") ?: "aurora"
+        if (selectedTheme != activeTheme) {
+            recreate()
+            return
+        }
+        val appearance = preferences.getString("appearance_mode", "auto") ?: "auto"
+        androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(
+            when (appearance) {
+                "light" -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO
+                "dark" -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES
+                else -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+            }
+        )
         if (::cardHourly.isInitialized) applyDashboardPreferences()
         val p = currentPlace
         if (p != null && lastFetchMs > 0 && System.currentTimeMillis() - lastFetchMs > 20 * 60 * 1000L) {
