@@ -1,9 +1,8 @@
-name: Build & Release Android APK
+name: Build, Test & Release Android APK
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -12,69 +11,88 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout Repository
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           java-version: '17'
-          distribution: 'temurin'
+          distribution: temurin
           cache: gradle
 
-      - name: Setup Gradle
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.5'
 
-      - name: Build Debug APK
-        uses: nick-fields/retry@v3
-        with:
-          timeout_minutes: 15
-          max_attempts: 3
-          retry_wait_seconds: 45
-          command: gradle assembleDebug --stacktrace
+      - name: Configure private release signing (optional)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/india-village-weather-release.jks"
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/india-village-weather-release.jks" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "Private release signing configured."
+          else
+            echo "::warning::Release signing secrets are missing. The release APK will be unsigned; the debug APK remains signed and installable."
+          fi
 
-      - name: Build Release APK
-        uses: nick-fields/retry@v3
-        with:
-          timeout_minutes: 15
-          max_attempts: 3
-          retry_wait_seconds: 45
-          command: gradle assembleRelease --stacktrace
+      - name: Run unit tests, lint and build APKs
+        run: gradle testDebugUnitTest lintDebug assembleDebug assembleRelease --stacktrace
 
-      - name: Set Auto Version
-        id: version
+      - name: Prepare versioned APKs
+        id: package
         run: |
           NEW_CODE=$((30 + ${{ github.run_number }}))
           NEW_NAME="1.0.${NEW_CODE}"
-          echo "code=$NEW_CODE" >> $GITHUB_OUTPUT
-          echo "name=$NEW_NAME" >> $GITHUB_OUTPUT
-          echo "tag=v$NEW_NAME" >> $GITHUB_OUTPUT
+          TAG="v${NEW_NAME}"
+          if [ -f app/build/outputs/apk/release/app-release.apk ]; then
+            RELEASE_APK=app/build/outputs/apk/release/app-release.apk
+            SIGNING_STATE=signed
+          elif [ -f app/build/outputs/apk/release/app-release-unsigned.apk ]; then
+            RELEASE_APK=app/build/outputs/apk/release/app-release-unsigned.apk
+            SIGNING_STATE=unsigned
+          else
+            echo "No release APK was produced." >&2
+            exit 1
+          fi
+          cp "$RELEASE_APK" "India-Village-Weather-${TAG}-${SIGNING_STATE}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "India-Village-Weather-${TAG}-debug.apk"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$NEW_NAME" >> "$GITHUB_OUTPUT"
+          echo "release_file=India-Village-Weather-${TAG}-${SIGNING_STATE}.apk" >> "$GITHUB_OUTPUT"
+          echo "debug_file=India-Village-Weather-${TAG}-debug.apk" >> "$GITHUB_OUTPUT"
+          echo "signing_state=$SIGNING_STATE" >> "$GITHUB_OUTPUT"
 
-      - name: Rename APK with Version
-        run: |
-          cp app/build/outputs/apk/release/app-release.apk India-Village-Weather-${{ steps.version.outputs.tag }}.apk
-
-      - name: Create GitHub Release
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.version.outputs.tag }}
-          name: Release ${{ steps.version.outputs.tag }}
-          files: India-Village-Weather-${{ steps.version.outputs.tag }}.apk
+          tag_name: ${{ steps.package.outputs.tag }}
+          name: India Village Weather ${{ steps.package.outputs.version }}
+          body: |
+            Automated build for commit ${{ github.sha }}.
+            Release APK signing: ${{ steps.package.outputs.signing_state }}.
+            The debug APK is signed with the standard Android debug key and is intended for testing.
+          files: |
+            ${{ steps.package.outputs.release_file }}
+            ${{ steps.package.outputs.debug_file }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Upload Debug APK
+      - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
-
-      - name: Upload Release APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-release
-          path: app/build/outputs/apk/release/app-release.apk
+          name: India-Village-Weather-${{ steps.package.outputs.version }}
+          path: |
+            ${{ steps.package.outputs.release_file }}
+            ${{ steps.package.outputs.debug_file }}
+          if-no-files-found: error
+          retention-days: 30
