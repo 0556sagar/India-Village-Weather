@@ -130,4 +130,22 @@
         <item name="android:navigationBarColor">#0B1726</item>
         <item name="android:windowLightStatusBar">false</item>
     </style>
+
+    <style name="Theme.IndiaVillageWeather.Volcano" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorPrimary">#7F1D1D</item><item name="colorPrimaryDark">#EA580C</item><item name="colorAccent">#FB923C</item>
+        <item name="android:windowBackground">#0B1726</item><item name="android:statusBarColor">#0B1726</item><item name="android:navigationBarColor">#0B1726</item><item name="android:windowLightStatusBar">false</item>
+    </style>
+    <style name="Theme.IndiaVillageWeather.Meadow" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorPrimary">#365314</item><item name="colorPrimaryDark">#65A30D</item><item name="colorAccent">#BEF264</item>
+        <item name="android:windowBackground">#0B1726</item><item name="android:statusBarColor">#0B1726</item><item name="android:navigationBarColor">#0B1726</item><item name="android:windowLightStatusBar">false</item>
+    </style>
+    <style name="Theme.IndiaVillageWeather.Twilight" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorPrimary">#4338CA</item><item name="colorPrimaryDark">#A855F7</item><item name="colorAccent">#F0ABFC</item>
+        <item name="android:windowBackground">#0B1726</item><item name="android:statusBarColor">#0B1726</item><item name="android:navigationBarColor">#0B1726</item><item name="android:windowLightStatusBar">false</item>
+    </style>
+    <style name="Theme.IndiaVillageWeather.Peacock" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorPrimary">#115E59</item><item name="colorPrimaryDark">#0891B2</item><item name="colorAccent">#A5F3FC</item>
+        <item name="android:windowBackground">#0B1726</item><item name="android:statusBarColor">#0B1726</item><item name="android:navigationBarColor">#0B1726</item><item name="android:windowLightStatusBar">false</item>
+    </style>
+
 </resources>
